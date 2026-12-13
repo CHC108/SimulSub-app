@@ -6,9 +6,11 @@
 
 **Real-time translated subtitles for any audio playing on a Mac.**
 
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple) ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-000000) [![Release](https://img.shields.io/github/v/release/CHC108/SimulSub-app?label=release)](https://github.com/CHC108/SimulSub-app/releases/latest)
+
 [Download the latest version](../../releases/latest)｜[Quick start](#quick-start)
 
-Live streams, videos, online courses, and other foreign-language content often have no subtitles, or only subtitles in the original language. SimulSub captures system audio, transcribes and translates the speech in real time, and displays translated subtitles in a floating window, so foreign-language content from any app can be understood as it plays.
+Live streams, videos, online courses, and other foreign-language content often have no subtitles, or only subtitles in the original language. SimulSub captures system audio, transcribes and translates the speech in real time, and displays translated subtitles in a floating window, so foreign-language content from any app can be understood as it plays. No player plugins are required; it works directly with browsers and media players.
 
 <img src="images/subtitles.webp" alt="SimulSub subtitle window">
 
@@ -18,7 +20,7 @@ SimulSub supports 11 source languages and 10 target languages and is optimized f
 
 ## Contents
 
-[Requirements](#requirements)｜[Download](#download)｜[Install](#install)｜[Quick start](#quick-start)｜[API keys](#api-keys)｜[Pricing](#pricing)｜[Local mode](#local-mode)｜[Using SimulSub](#using-simulsub)｜[Updates](#updates)｜[Troubleshooting](#troubleshooting)｜[Data and privacy](#data-and-privacy)｜[Feedback](#feedback)｜[Terms of use](#terms-of-use)
+[Requirements](#requirements)｜[Download](#download)｜[Install](#install)｜[Quick start](#quick-start)｜[API keys](#api-keys)｜[Pricing](#pricing)｜[Local mode](#local-mode)｜[Using SimulSub](#using-simulsub)｜[Updates](#updates)｜[Troubleshooting](#troubleshooting)｜[Data and privacy](#data-and-privacy)｜[Uninstall](#uninstall)｜[Feedback](#feedback)｜[Terms of use](#terms-of-use)
 
 ## Requirements
 
@@ -63,6 +65,7 @@ The default configuration is the recommended setup: `gemini-transcribe-live-1` v
 | Whisper | Gemini | Gemini |
 | Whisper | Claude | Claude |
 | Whisper | Ollama | None |
+| Gemini Live | OpenAI-compatible | Gemini + that service's key |
 
 The first row is the recommended setup and may be combined with the optional [free recognition key](#free-recognition-key). Whisper requires the Full edition, and Whisper combined with Ollama constitutes [Local mode](#local-mode). Recognition and translation are selected under **語音辨識** and **翻譯** in the **翻譯** tab.
 
@@ -82,9 +85,25 @@ Optional; applies to Gemini Live only. Create a second project in AI Studio with
 
 Required only when Claude is selected for translation. Sign in to the [Claude Console](https://platform.claude.com/), open **API keys** → **Create key**, name the key, and copy it immediately, as the full key is displayed only once. Then enter it in the **Claude** field.
 
+### OpenAI-compatible API
+
+Translation can also use any service that provides an OpenAI-compatible API, including cloud services and local programs such as LM Studio.
+
+1. In the **翻譯** tab, set **翻譯** to **OpenAI 相容**, select **其他…** under **模型**, and enter the model name provided by the service.
+2. Obtain the API URL and key from the service, and enter them in the **相容 API** and **相容 key** fields of the **API key** tab. These fields appear only after **OpenAI 相容** is selected. Local programs usually do not require a key, and the field may be left blank.
+
+| Service | API URL |
+|---|---|
+| OpenAI | `https://api.openai.com/v1` |
+| DeepSeek | `https://api.deepseek.com` |
+| OpenRouter | `https://openrouter.ai/api/v1` |
+| LM Studio | `http://localhost:1234/v1` |
+
+The translation instructions are tuned for Gemini and Claude, so translation quality may differ with other models. Reasoning models reason before producing a translation; SimulSub requests that reasoning be disabled, but some services do not support this, which causes noticeable subtitle delays. Models without reasoning are recommended.
+
 ## Pricing
 
-Usage is billed by Google or Anthropic directly to the user's account. The following are official prices as of December 2026, in US dollars per million tokens. For current prices, refer to the official [Gemini](https://aistudio.google.com/docs/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing) pricing pages.
+Usage is billed by each service directly to the user's account. The following are official prices as of December 2026, in US dollars per million tokens. For current prices, refer to the official [Gemini](https://aistudio.google.com/docs/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing) pricing pages.
 
 **Recognition**
 
@@ -105,6 +124,7 @@ Usage is billed by Google or Anthropic directly to the user's account. The follo
 | `claude-haiku-4-5` | 1.00 | 5.00 |
 | `claude-sonnet-5-5` | 2.00 | 10.00 |
 | Local models, see [Local mode](#local-mode) | Free | Free |
+| [OpenAI-compatible API](#openai-compatible-api) | Varies by service | Varies by service |
 
 ## Local mode
 
@@ -149,7 +169,11 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 | 語氣描述 | The speaker's tone and speech habits, written in the target language | A news anchor using formal language |
 | 辨識提示 | Names, places, and terms likely to appear, written in the source language and separated by `、` | 北海道、旭川、陸別町 |
 
+- **外觀**: the setup window follows the system's light or dark appearance by default, or can always use **淺色** (light) or **深色** (dark).
+
 **翻譯** tab
+
+<img src="images/translate.png" width="470" alt="The 翻譯 tab of the setup window">
 
 - **語音辨識**, **翻譯**, and **模型**: the services and model to use. See [API keys](#api-keys) for the keys each combination requires and [Pricing](#pricing) for prices.
 - **前文句數**: the number of preceding sentences, with their translations, sent as reference when translating each sentence. The default is 3. More sentences keep names and terminology more consistent but increase the cost of each translation.
@@ -158,11 +182,14 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 
 **字幕** tab
 
-- **即時顯示: 翻譯部分結果**: translates the recognized portion before the speaker finishes the sentence, updating the translation as speech continues. When disabled, the source text still appears in real time, but the translation appears only after the sentence ends, reducing the number of requests several times over.
+<img src="images/subtitle.png" width="470" alt="The 字幕 tab of the setup window">
+
+- **即時顯示: 翻譯部分結果**: translates the recognized portion before the speaker finishes the sentence, updating the translation as speech continues. When disabled, the source text still appears in real time, but the translation appears only after the sentence ends, reducing translation costs several times over.
 - **原文: 顯示**: whether to show the source text above the translation.
 - **字級** and **視窗寬度**: the size and width of the subtitles. Font size can also be adjusted with keyboard shortcuts in the subtitle window.
-- **背景**: **黑色** gives the entire subtitle window a black background; with **透明**, only the text has a black backing, so empty areas do not obscure the screen.
+- **背景**: the default, **透明**, gives only the text a colored backing, so empty areas do not obscure the screen; **不透明** fills the entire subtitle window with the color. The menu on the right selects the color: black by default, or dark gray, dark blue, dark green, dark red, or dark purple.
 - **自動隱藏**: fades out the subtitles when no new subtitles appear for the specified number of seconds.
+- **鎖定**: when checked, clicks on the subtitles pass through to the screen behind them. While locked, the subtitles cannot be dragged; the lock can be released from the [menu bar](#menu-bar).
 
 ### Subtitle window
 
@@ -177,11 +204,14 @@ Drag the subtitles to reposition them; the position, size, and font size are res
 While SimulSub is running, its icon <img src="images/menubar.png" height="18" alt="SimulSub icon"> appears in the menu bar at the top of the screen. Click it to access:
 - **設定…**: change settings; the subtitles stop and the setup window reopens
 - **打開字幕紀錄**: open the folder containing saved [transcripts](#transcripts)
+- **鎖定字幕視窗**: when checked, clicks on the subtitles pass through to the screen behind them, such as a video's playback controls. While locked, the subtitles cannot be dragged, right-clicked, or resized; uncheck the item to restore these
 - **結束 SimulSub**: quit the application; this option is also available by right-clicking the subtitles
 
 ### Glossary
 
 The glossary fixes the translation of specific terms, such as names of people and places and other proper nouns. Each language pair has its own glossary. Open it with **編輯詞彙表…** in the **翻譯** tab, enter the source term under **原文** and the translation under **譯文**, and click **儲存**.
+
+<img src="images/glossary.png" width="412" alt="The glossary editor">
 
 Before translation, SimulSub replaces glossary terms in the source text directly with the specified translations. The glossary can therefore also correct terms that recognition frequently gets wrong: enter the incorrect recognition result under **原文** and the correct translation under **譯文**.
 
@@ -192,7 +222,7 @@ Before translation, SimulSub replaces glossary terms in the source text directly
 
 ### Transcripts
 
-The finalized source text and translation of each session are saved as a text file in `~/Documents/SimulSub 字幕紀錄/`. Files older than 14 days are deleted automatically; move any files to be kept to another location.
+The finalized source text and translation of each session are saved as a text file, together with an SRT subtitle file of the same name, in `~/Documents/SimulSub 字幕紀錄/`. The SRT file contains bilingual subtitles with the translation above the source text, timed from when **開始** is clicked; it can be loaded in a media player alongside a recording started at the same time. Files older than 14 days are deleted automatically; move any files to be kept to another location.
 
 ## Updates
 
@@ -231,16 +261,36 @@ Gemini Live switches to a new connection approximately every 10 minutes, and a s
 
 - **Use Local mode:** the Full edition runs recognition and translation entirely locally, with no API charges. However, it requires a large amount of memory, and translation quality depends on the selected model. See [Local mode](#local-mode).
 - **Use a free recognition key:** recognition runs on a project without billing and incurs no charges, while translation is billed as usual. However, audio sent through a free-tier project may be used by Google to improve its products. See [Free recognition key](#free-recognition-key) for setup.
-- **Disable 翻譯部分結果:** disabling it in the **字幕** tab reduces the number of translation requests several times over. However, translations appear only after each sentence ends.
+- **Disable 翻譯部分結果:** disabling it in the **字幕** tab reduces translation costs several times over. However, translations appear only after each sentence ends.
 - **Lower 前文句數:** lowering it in the **翻譯** tab sends less text with each translation. However, names and terminology become harder to keep consistent.
 - **Choose a lower-priced translation model:** see [Pricing](#pricing) for model prices. However, translation quality may decrease.
 
 ## Data and privacy
 
-- **Local storage:** keys, settings, glossaries, and logs are stored in the `~/Library/Application Support/SimulSub/` folder. Keys are readable only by the current user account.
-- **Transmitted data:** audio is sent only to the selected recognition service and text only to the selected translation service, directly from the computer to the user's own account with that service, without passing through any other server. In Local mode, all processing takes place locally.
-- **Other connections:** SimulSub does not collect analytics or usage data. The only other connections are the update check, which retrieves the latest version number from GitHub, and, in the Full edition, the one-time Whisper model download.
-- **Uninstallation:** delete SimulSub from the **Applications** folder. To also remove keys and settings, choose **Go** → **Go to Folder…** in Finder, enter the path above, and delete that folder.
+SimulSub does not collect analytics and sends no data to the developer.
+
+### Data sent outside the computer
+
+Connections are made only when the corresponding feature is used, directly from the computer to the user's own account with that service, without passing through any other server:
+
+- **Speech recognition:** with Gemini Live, system audio and the **辨識提示** words are sent to Google.
+- **Translation:** the recognized text, the preceding lines with their translations, and the **內容背景** and **語氣描述** fields are sent to the selected translation service. With automatic context enabled, recent subtitles and the glossary translations are also sent periodically to generate the current topic.
+- **Update check:** opening the setup window retrieves the latest version number from GitHub.
+- **Model download:** the first time Whisper is used in the Full edition, the model is downloaded from Hugging Face.
+- **Local mode:** recognition and translation take place entirely on the computer, and nothing is sent out.
+
+### Data stored on the computer
+
+- **Keys, settings, glossaries, and logs:** stored in the `~/Library/Application Support/SimulSub/` folder. Keys are readable only by the current user account.
+- **Transcripts:** stored in the `SimulSub 字幕紀錄` folder in **Documents**.
+- **Whisper model:** the model downloaded by the Full edition is stored in the `~/.cache/huggingface/hub/` folder.
+
+## Uninstall
+
+1. Quit SimulSub and delete it from the **Applications** folder.
+2. To also remove keys and settings, choose **Go** → **Go to Folder…** in Finder, enter `~/Library/Application Support/SimulSub`, and delete that folder.
+3. If the transcripts are no longer needed, delete the `SimulSub 字幕紀錄` folder in **Documents**.
+4. If Local mode in the Full edition has been used, go to `~/.cache/huggingface/hub` the same way and delete the folders whose names contain `whisper` to free about 1.5 GB.
 
 ## Feedback
 
