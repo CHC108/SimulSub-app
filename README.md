@@ -8,7 +8,7 @@
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple) ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-000000) [![Release](https://img.shields.io/github/v/release/CHC108/SimulSub-app?label=release)](https://github.com/CHC108/SimulSub-app/releases/latest)
 
-[下載最新版本](../../releases/latest)｜[快速開始](#快速開始)
+[下載最新版本](../../releases/latest)｜[快速開始](#快速開始)｜[網站](https://chc108.github.io/SimulSub-app/)
 
 外語直播、影片、線上課程等內容，往往沒有字幕，或僅有原文字幕。SimulSub 擷取系統音訊，即時辨識並翻譯語音，將譯文字幕顯示於浮動視窗中，讓任何 app 播放的外語內容都能即時理解。無需安裝任何播放器外掛，瀏覽器與影音播放器皆可直接使用。
 

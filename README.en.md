@@ -8,7 +8,7 @@
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple) ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-000000) [![Release](https://img.shields.io/github/v/release/CHC108/SimulSub-app?label=release)](https://github.com/CHC108/SimulSub-app/releases/latest)
 
-[Download the latest version](../../releases/latest)｜[Quick start](#quick-start)
+[Download the latest version](../../releases/latest)｜[Quick start](#quick-start)｜[Website](https://chc108.github.io/SimulSub-app/)
 
 Live streams, videos, online courses, and other foreign-language content often have no subtitles, or only subtitles in the original language. SimulSub captures system audio, transcribes and translates the speech in real time, and displays translated subtitles in a floating window, so foreign-language content from any app can be understood as it plays. No player plugins are required; it works directly with browsers and media players.
 

@@ -8,7 +8,7 @@
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple) ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-000000) [![Release](https://img.shields.io/github/v/release/CHC108/SimulSub-app?label=release)](https://github.com/CHC108/SimulSub-app/releases/latest)
 
-[最新版をダウンロード](../../releases/latest)｜[クイックスタート](#クイックスタート)
+[最新版をダウンロード](../../releases/latest)｜[クイックスタート](#クイックスタート)｜[Web サイト](https://chc108.github.io/SimulSub-app/)
 
 ライブ配信、動画、オンライン講座などの外国語コンテンツには、字幕がない場合や原語の字幕しかない場合が少なくありません。SimulSub はシステム音声を取得し、話された内容をリアルタイムで認識・翻訳して、翻訳字幕をフローティングウインドウに表示します。どの App で再生している外国語コンテンツも、再生しながら理解できます。プレーヤーのプラグインは不要で、ブラウザやメディアプレーヤーでそのまま使えます。
 
