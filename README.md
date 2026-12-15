@@ -20,7 +20,7 @@
 
 ## 目錄
 
-[系統需求](#系統需求)｜[下載](#下載)｜[安裝](#安裝)｜[快速開始](#快速開始)｜[申請 API key](#申請-api-key)｜[費用](#費用)｜[本機模式](#本機模式)｜[使用方式](#使用方式)｜[更新](#更新)｜[常見問題](#常見問題)｜[隱私與資料](#隱私與資料)｜[解除安裝](#解除安裝)｜[問題回報](#問題回報)｜[使用條款](#使用條款)
+[系統需求](#系統需求)｜[下載](#下載)｜[安裝](#安裝)｜[快速開始](#快速開始)｜[申請 API key](#申請-api-key)｜[費用](#費用)｜[本機模式](#本機模式)｜[使用方式](#使用方式)｜[更新](#更新)｜[常見問題](#常見問題)｜[隱私與資料](#隱私與資料)｜[解除安裝](#解除安裝)｜[問題回報](#問題回報)｜[使用條款](#使用條款)｜[授權](#授權)
 
 ## 系統需求
 
@@ -64,6 +64,30 @@ curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh
 2. 開啟 SimulSub。首次開啟時 macOS 會阻擋執行，請關閉提示視窗。
 3. 開啟「系統設定」→「隱私權與安全性」，捲動至 SimulSub 的相關訊息，按「仍要打開」並輸入密碼確認。
 4. 再次開啟 SimulSub，按「打開」。日後下載新版本時，可能需要重複上述步驟。
+
+### 從原始碼執行
+
+需要 macOS 14 以上、Apple Silicon 與 Python 3.13。
+
+```bash
+git clone https://github.com/CHC108/SimulSub-app.git
+cd SimulSub-app
+pip install -r requirements.txt
+python translator.py
+```
+
+啟動後會開啟與 app 相同的設定視窗。key、設定、詞彙表與 log 存放於專案資料夾，而非 `~/Library/Application Support/SimulSub/`。首次按「開始」時，系統會要求「螢幕與系統錄音」權限，請允許用來執行 Python 的終端機，再重新執行。
+
+執行測試前，請先以 `pip install -r requirements-dev.txt` 安裝 pytest，再執行 `pytest`。打包為 app 的方式記載於 `SimulSub.spec` 開頭。
+
+#### 開發用設定
+
+以下設定沒有介面，請直接寫入專案資料夾的 `config.json`：
+
+- `record_audio`：設為 `true` 時，將輸入音訊存為 `rec_<時間>.wav`，與該場 log 置於同一資料夾，僅保留最新 10 個。
+- `replay_audio`：指定 `record_audio` 錄製的檔案，程式會以實際速度播放並取代即時收音，用於以不同模型或 prompt 重跑同一段內容。移除此設定即恢復即時收音。
+
+專案資料夾內有 `system_prompt.txt` 時，會取代內建的翻譯 prompt，可使用 `{src}`、`{tgt}`、`{spoken}`、`{bg_note}`、`{tone_note}` 佔位符。
 
 ## 快速開始
 
@@ -344,3 +368,7 @@ SimulSub 不進行使用統計，亦不會傳送任何資料給開發者。
 - SimulSub 為免費軟體。
 - 本軟體依現狀提供，不附任何保證。
 - 使用 Gemini、Claude 等第三方服務時，須遵守各服務的使用條款。
+
+## 授權
+
+SimulSub 以 [GPL-3.0](LICENSE) 授權釋出。

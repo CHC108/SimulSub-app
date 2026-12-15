@@ -1,0 +1,12 @@
+mlx-whisper
+sounddevice
+anthropic
+python-dotenv
+numpy
+scipy
+torch
+opencc-python-reimplemented
+openai
+websockets
+pyobjc-framework-ScreenCaptureKit
+pyobjc-framework-Vision

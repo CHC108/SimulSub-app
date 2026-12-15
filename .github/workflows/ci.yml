@@ -1,0 +1,17 @@
+name: CI
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    # 測試只用純函數，Mac 專用套件都在函式內才載入，用 Linux 跑就夠（macOS 分鐘數算 10 倍）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install numpy websockets python-dotenv opencc-python-reimplemented openai httpx pytest ruff
+      # 抓沒定義的名稱：拆模組時漏掉的 import 只有執行到那行才會炸，pytest 抓不到
+      - run: ruff check --select F821,F822,F823 simulsub/ translator.py test_translator.py
+      - run: pytest -q

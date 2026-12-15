@@ -1,0 +1,12 @@
+.env
+__pycache__/
+.pytest_cache/
+*.pyc
+log_*.txt
+glossary*.json
+.DS_Store
+config.json
+rec_*.wav
+system_prompt.txt
+bin/
+build/

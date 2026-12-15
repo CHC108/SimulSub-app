@@ -20,7 +20,7 @@ SimulSub supports 11 source languages and 10 target languages and is optimized f
 
 ## Contents
 
-[Requirements](#requirements)｜[Download](#download)｜[Install](#install)｜[Quick start](#quick-start)｜[API keys](#api-keys)｜[Pricing](#pricing)｜[Local mode](#local-mode)｜[Using SimulSub](#using-simulsub)｜[Updates](#updates)｜[Troubleshooting](#troubleshooting)｜[Data and privacy](#data-and-privacy)｜[Uninstall](#uninstall)｜[Feedback](#feedback)｜[Terms of use](#terms-of-use)
+[Requirements](#requirements)｜[Download](#download)｜[Install](#install)｜[Quick start](#quick-start)｜[API keys](#api-keys)｜[Pricing](#pricing)｜[Local mode](#local-mode)｜[Using SimulSub](#using-simulsub)｜[Updates](#updates)｜[Troubleshooting](#troubleshooting)｜[Data and privacy](#data-and-privacy)｜[Uninstall](#uninstall)｜[Feedback](#feedback)｜[Terms of use](#terms-of-use)｜[License](#license)
 
 ## Requirements
 
@@ -64,6 +64,30 @@ The command downloads the latest version, verifies that it is signed by SimulSub
 2. Open SimulSub. macOS blocks the application on first launch; close the dialog.
 3. Open **System Settings** → **Privacy & Security**, scroll to the message regarding SimulSub, click **Open Anyway**, and confirm with your password.
 4. Open SimulSub again and click **Open**. These steps may need to be repeated after installing a new version.
+
+### Run from source
+
+Requires macOS 14 or later, Apple Silicon, and Python 3.13.
+
+```bash
+git clone https://github.com/CHC108/SimulSub-app.git
+cd SimulSub-app
+pip install -r requirements.txt
+python translator.py
+```
+
+The same setup window as the app opens. Keys, settings, glossaries, and logs are stored in the project folder instead of `~/Library/Application Support/SimulSub/`. The first time **Start** is clicked, macOS asks for **Screen & System Audio Recording** permission; allow it for the terminal used to run Python, then run SimulSub again.
+
+To run the tests, install pytest with `pip install -r requirements-dev.txt`, then run `pytest`. Building the app is described at the top of `SimulSub.spec`.
+
+#### Development settings
+
+The following settings have no interface; add them directly to `config.json` in the project folder:
+
+- `record_audio`: when `true`, saves the input audio as `rec_<time>.wav` in the same folder as that session's log. Only the 10 most recent recordings are kept.
+- `replay_audio`: a file recorded with `record_audio`. It is played back in real time in place of live audio, so the same content can be re-run with a different model or prompt. Remove the setting to return to live audio.
+
+When the project folder contains `system_prompt.txt`, it replaces the built-in translation prompt. The placeholders `{src}`, `{tgt}`, `{spoken}`, `{bg_note}`, and `{tone_note}` are available.
 
 ## Quick start
 
@@ -344,3 +368,7 @@ Please report bugs and suggestions in [Issues](../../issues). Include the conten
 - SimulSub is free to use.
 - It is provided "as is", without warranty of any kind.
 - Use of third-party services such as Gemini and Claude is subject to their respective terms.
+
+## License
+
+SimulSub is released under the [GPL-3.0](LICENSE) license.
