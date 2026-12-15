@@ -37,8 +37,8 @@ a:hover{color:var(--ink)}
 
 /* 頂列 */
 .top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-block:22px}
-.brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none;font-family:var(--flap);font-weight:700;font-size:24px;letter-spacing:.02em}
-.brand img{width:34px;height:34px}
+.brand{display:flex;align-items:center;gap:14px;color:var(--ink);text-decoration:none;font-family:var(--flap);font-weight:700;font-size:28px;letter-spacing:.02em}
+.brand img{width:56px;height:56px}
 .top nav{display:flex;gap:clamp(14px,2.4vw,30px);font-size:15px}
 .top nav a{color:var(--soft);text-decoration:none}
 .top nav a:hover{color:var(--ink)}
@@ -160,7 +160,7 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
 </head>
 <body>
 <header class="wrap top">
-  <a class="brand" href="./"><img src="images/icon.png" alt="" width="34" height="34">SimulSub</a>
+  <a class="brand" href="./"><img src="images/icon.png" alt="" width="56" height="56">SimulSub</a>
   <nav aria-label="頁面導覽"><a href="#features">特色</a><a href="#editions">版本與費用</a><a href="#install">安裝</a><a class="gh" href="https://github.com/CHC108/SimulSub-app">GitHub</a></nav>
 </header>
 
@@ -209,8 +209,10 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
       <div class="r"><b>螢幕文字翻譯</b><span>按 Control＋Option＋T 框選畫面上的文字，即可翻譯。</span></div>
       <div class="r"><b>聊天室翻譯</b><span>選定直播聊天室的範圍，留言一併翻譯。</span></div>
       <div class="r"><b>詞彙表</b><span>固定人名與專有名詞的譯法，也能修正常被聽錯的詞。</span></div>
+      <div class="r"><b>場景</b><span>語言、內容背景與詞彙表存成一組，一次切換。</span></div>
       <div class="r"><b>錄影時隱藏字幕</b><span>螢幕錄影與截圖不會錄到字幕視窗。</span></div>
       <div class="r"><b>字幕樣式</b><span>可選字型、文字底色或描邊，以及是否顯示上一句。</span></div>
+      <div class="r"><b>Apple 語音辨識</b><span>macOS 26 以上可用內建語音辨識，本機辨識、不收費。</span></div>
       <div class="r"><b>多種語言</b><span>支援 11 種來源語言與 10 種目標語言。</span></div>
       <div class="r"><b>介面語言</b><span>繁體中文、英文、日文。</span></div>
       <div class="r"><b>App 內更新</b><span>有新版本時，於設定視窗按「更新」即可。</span></div>
@@ -223,8 +225,8 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
     <h2 class="sh"><span class="board" data-word="兩種版本" aria-hidden="true"></span><span class="sr">兩種版本</span></h2>
     <div class="eds">
       <div class="r hd" aria-hidden="true"><span>版本</span><span>辨識</span><span>翻譯</span><span>大小</span></div>
-      <div class="r"><div class="name"><b>一般版</b><code>SimulSub.zip</code></div><div><span class="k">辨識</span>Gemini Live</div><div><span class="k">翻譯</span>Gemini、Claude 或 OpenAI 相容服務</div><div><span class="k">大小</span>約 70 MB</div></div>
-      <div class="r"><div class="name"><b>完整版</b><code>SimulSub-Full.zip</code></div><div><span class="k">辨識</span>Gemini Live，或本機 Whisper</div><div><span class="k">翻譯</span>一般版的所有選項，另加本機 Ollama</div><div><span class="k">大小</span>約 331 MB</div></div>
+      <div class="r"><div class="name"><b>一般版</b><code>SimulSub.zip</code></div><div><span class="k">辨識</span>Gemini Live</div><div><span class="k">翻譯</span>Gemini、Claude 或 OpenAI 相容服務</div><div><span class="k">大小</span>約 47 MB</div></div>
+      <div class="r"><div class="name"><b>完整版</b><code>SimulSub-Full.zip</code></div><div><span class="k">辨識</span>Gemini Live，或本機 Whisper</div><div><span class="k">翻譯</span>一般版的所有選項，另加本機 Ollama</div><div><span class="k">大小</span>約 329 MB</div></div>
     </div>
     <p class="note">雲端服務的費用依用量，由各服務向使用者的帳戶收取。完整版的本機模式以 Whisper 辨識、Ollama 翻譯，無需 API key 且不收費，建議 32 GB 以上記憶體。建議選擇一般版，僅在需要本機模式時下載完整版。申請 API key 的步驟與各模型價格，請見說明文件的<a href="https://github.com/CHC108/SimulSub-app#申請-api-key">申請 API key</a>與<a href="https://github.com/CHC108/SimulSub-app#費用">費用</a>。</p>
   </div>

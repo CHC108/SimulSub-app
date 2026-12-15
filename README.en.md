@@ -87,7 +87,7 @@ The default configuration is the recommended setup: `gemini-transcribe-live-1` v
 | Whisper | Ollama | None |
 | Gemini Live | OpenAI-compatible | Gemini + that service's key |
 
-The first row is the recommended setup and may be combined with the optional [free recognition key](#free-recognition-key). Whisper requires the Full edition, and Whisper combined with Ollama constitutes [Local mode](#local-mode). Recognition and translation are selected under **Speech recognition** and **Translation** in the **Translation** tab.
+The first row is the recommended setup and may be combined with the optional [free recognition key](#free-recognition-key). Whisper requires the Full edition, and Whisper combined with Ollama constitutes [Local mode](#local-mode). On macOS 26 or later, **Local (Apple Speech)** is also available: it uses the speech recognition built into macOS on the computer, requires no key, and is free; the keys required for translation are the same as with Whisper. Recognition and translation are selected under **Speech recognition** and **Translation** in the **Translation** tab.
 
 </details>
 
@@ -131,6 +131,7 @@ Usage is billed by each service directly to the user's account. The following ar
 |---|---|---|
 | `gemini-transcribe-live-1` | 2.50 | 15.00 |
 | `whisper-large-v3-turbo` | Free | Free |
+| Apple Speech | Free | Free |
 
 **Translation**
 
@@ -156,7 +157,7 @@ Available in the Full edition only. Both recognition and translation run locally
 
 On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The first sentence of each session is delayed while the models load.
 
-**Use Qwen3.5 27B or an equivalent or more capable model**; smaller models produce inconsistent translations. Select a model according to the computer's memory.
+**For general-purpose models, use Qwen3.5 27B or an equivalent or more capable model**; smaller general-purpose models produce inconsistent translations. Smaller models specialized for particular languages may also be used. Select a model according to the computer's memory.
 
 <details>
 <summary>Models by memory</summary>
@@ -180,6 +181,7 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 
 - **Source language** and **Target language**: the language the speaker uses and the language the subtitles are translated into.
 - **Audio from**: capture all system audio, or only the audio of a specific app. When a single app is selected, notification sounds and music from other apps are not mistaken for speech.
+- **Scene**: saves the source and target languages, context, speaking style, recognition hints, and glossary as a set. Name it with **Save As…** to switch everything at once from the menu. When a scene is selected and its fields are changed, clicking **Start** saves the changes back to that scene.
 - **Context**: recommended. Describing the subject of the content improves translation accuracy. It is sent with every translation request, so longer text costs more; one or two sentences is recommended.
 - **Speaking style** and **Recognition hints**: optional; leaving them blank has little effect on translation.
 
@@ -318,6 +320,7 @@ Connections are made only when the corresponding feature is used, directly from 
 - **Update check:** opening the setup window retrieves the latest version number from GitHub; clicking **Update** downloads the new version from GitHub.
 - **Model download:** the first time Whisper is used in the Full edition, the model is downloaded from Hugging Face.
 - **Local mode:** recognition and translation take place entirely on the computer, and nothing is sent out.
+- **Apple Speech:** audio is recognized on the computer and is not sent out.
 
 ### Data stored on the computer
 

@@ -87,7 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh
 | Whisper | Ollama | 無 |
 | Gemini Live | OpenAI 相容 | Gemini + 該服務的 key |
 
-第一列為建議組合，並可搭配選用的[免費辨識 key](#免費辨識-key)。Whisper 需使用完整版；Whisper 搭配 Ollama 即為[本機模式](#本機模式)。辨識與翻譯皆於**翻譯**分頁的「語音辨識」與「翻譯」中選擇。
+第一列為建議組合，並可搭配選用的[免費辨識 key](#免費辨識-key)。Whisper 需使用完整版；Whisper 搭配 Ollama 即為[本機模式](#本機模式)。macOS 26 以上另可選擇「本機（Apple 語音辨識）」，以 macOS 內建的語音辨識於本機辨識，無需 key 且不收費，翻譯所需的 key 與 Whisper 相同。辨識與翻譯皆於**翻譯**分頁的「語音辨識」與「翻譯」中選擇。
 
 </details>
 
@@ -131,6 +131,7 @@ curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh
 |---|---|---|
 | `gemini-transcribe-live-1` | 2.50 | 15.00 |
 | `whisper-large-v3-turbo` | 免費 | 免費 |
+| Apple 語音辨識 | 免費 | 免費 |
 
 **翻譯**
 
@@ -156,7 +157,7 @@ curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh
 
 首次使用 Whisper 時，SimulSub 會下載約 1.5 GB 的模型。每次開始後的第一句需等待模型載入，速度較慢。
 
-**請使用 Qwen3.5 27B 或同等以上的模型**，較小的模型翻譯品質不穩定。請依電腦的記憶體容量選擇。
+**通用模型請使用 Qwen3.5 27B 或同等以上**，較小的通用模型翻譯品質不穩定。亦可使用針對特定語言特化訓練的小型模型。請依電腦的記憶體容量選擇。
 
 <details>
 <summary>依記憶體選擇模型</summary>
@@ -180,6 +181,7 @@ curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh
 
 - **來源語言**、**目標語言**：說話者使用的語言，以及字幕要翻譯成的語言。
 - **收音**：選擇「所有系統聲音」，或僅擷取指定 app 的聲音。僅擷取單一 app 時，其他 app 的通知音與音樂不會被誤當成語音。
+- **場景**：將來源語言、目標語言、內容背景、語氣描述、辨識提示與詞彙表存為一組，按「另存…」命名後，即可從選單一次切換。選擇場景並修改欄位後按「開始」，變更會存回該場景。
 - **內容背景**：建議填寫，說明內容的主題可提升翻譯準確度。內容背景會隨每一次翻譯送出，內容越長費用越高，建議以一兩句說明。
 - **語氣描述**、**辨識提示**：選填，未填寫對翻譯影響不大。
 
@@ -318,6 +320,7 @@ SimulSub 不進行使用統計，亦不會傳送任何資料給開發者。
 - **檢查更新**：開啟設定視窗時，會向 GitHub 查詢最新版本號；按「更新」時亦從 GitHub 下載新版本。
 - **下載模型**：完整版首次使用 Whisper 時，會從 Hugging Face 下載模型。
 - **本機模式**：辨識與翻譯皆於本機完成，不會傳送至外部。
+- **Apple 語音辨識**：音訊於本機辨識，不會傳送至外部。
 
 ### 儲存於本機的資料
 
