@@ -34,7 +34,7 @@ The latest version is available on the [Releases](../../releases/latest) page. T
 | Edition | File | Description |
 |---|---|---|
 | Standard | `SimulSub.zip` | Cloud-based recognition and translation using API keys |
-| Full | `SimulSub-Full.zip` | Everything in the Standard edition, plus [Local mode](#local-mode), which requires no API key |
+| Full | `SimulSub-Full.zip` | Everything in the Standard edition, plus [Local mode](#local-mode), which requires no API key; 32 GB of memory or more is recommended |
 
 The Standard edition is recommended; download the Full edition only if Local mode is needed.
 
@@ -205,7 +205,8 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 
 - **Source language** and **Target language**: the language the speaker uses and the language the subtitles are translated into.
 - **Audio from**: capture all system audio, or only the audio of a specific app. When a single app is selected, notification sounds and music from other apps are not mistaken for speech.
-- **Scene**: saves the source and target languages, context, speaking style, recognition hints, multi-speaker mode, and glossary as a set. Name it with **New…** to switch everything at once from the menu. When a scene is selected and its fields are changed, clicking **Start** saves the changes back to that scene. Click **Fill from Title…** to paste a video or course title and let the model suggest the Context, Speaking style, and Recognition hints fields.
+- **Scene**: saves the source and target languages, context, speaking style, recognition hints, multi-speaker mode, and glossary as a set. Name it with **New…** to switch everything at once from the menu. When a scene is selected and its fields are changed, clicking **Start** saves the changes back to that scene.
+- **Fill from Title…**: enter the title of a video or course, and the selected translation model suggests the context, speaking style, and recognition hints and fills in the fields. Fields the model cannot determine keep their current content. Each request makes one call to the translation model.
 - **Context**: recommended. Describing the subject of the content improves translation accuracy. It is sent with every translation request, so longer text costs more; one or two sentences is recommended.
 - **Speaking style** and **Recognition hints**: optional; leaving them blank has little effect on translation.
 
@@ -215,7 +216,7 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 | Speaking style | The speaker's tone and speech habits, written in the target language | A news anchor using formal language |
 | Recognition hints | Names, places, and terms likely to appear, written in the source language and separated by `、` | 北海道、旭川、陸別町 |
 
-- **Multi-speaker**: when checked, keeps multiple previous subtitle lines on screen, shortens sentence-merging wait time, and instructs the translation model to follow speaker tone shifts in multi-person conversations.
+- **Multi-speaker**: for content where several people take turns speaking, such as collaboration streams and panel discussions. When checked, the subtitles keep at least the 2 previous lines, the wait for an unfinished sentence is shortened from 6 seconds to 1.5 seconds, 5 previous lines are sent with each translation, and the translation model is told to switch tone with each speaker. Sending more previous lines slightly increases the cost of each translation.
 - **Appearance**: the setup window follows the system's light or dark appearance by default, or can always use **Light** or **Dark**.
 - **Language**: the language of the setup window, menus, and messages. It follows the system language by default and can be set to 繁體中文, English, or 日本語.
 
@@ -226,7 +227,7 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 - **Speech recognition**, **Translation**, and **Model**: the services and model to use. See [API keys](#api-keys) for the keys each combination requires and [Pricing](#pricing) for prices.
 - **Previous lines**: the number of preceding sentences, with their translations, sent as reference when translating each sentence. The default is 3. More sentences keep names and terminology more consistent but increase the cost of each translation.
 - **Context: Automatically add the current topic**: when enabled, SimulSub periodically summarizes recent subtitles into one sentence and appends it to the Context from the **General** tab, so translations keep up with changes in topic. **Update every** can be set to every 3, 5, or 10 minutes; an update is skipped when too few subtitles have appeared. Each update makes one additional call to the translation model.
-- **Glossary**: see [Glossary](#glossary). Click **Review Recent History…** next to it to have the selected model review recent subtitles for glossary candidates, potential mistranslations, and a summary that can be appended to Context.
+- **Glossary**: see [Glossary](#glossary).
 
 **Subtitles** tab
 
@@ -234,7 +235,7 @@ On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The
 
 - **Live display: Translate partial results**: translates the recognized portion before the speaker finishes the sentence, updating the translation as speech continues. When disabled, the source text still appears in real time, but the translation appears only after the sentence ends, reducing translation costs several times over.
 - **Source text: Show**: whether to show the source text above the translation.
-- **Previous line: Show**: when the next sentence starts, the previous one moves up and stays in a dimmer color; choose `1 line`, `2 lines`, or `3 lines` so you can still read fast-paced or multi-speaker conversations. When unchecked, only one sentence is shown at a time.
+- **Previous line: Show**: when the next sentence starts, the previous one moves up and stays in a dimmer color, so it can still be read when the speaker talks quickly. The menu next to it keeps 1 to 3 lines. When unchecked, only one sentence is shown at a time.
 - **Text size** and **Window width**: the size and width of the subtitles. Font size can also be adjusted with keyboard shortcuts in the subtitle window.
 - **Font**: the typeface of the subtitles. Only Chinese and Japanese fonts installed on the Mac are listed, such as rounded, handwritten, and Kai styles.
 - **Background**: the default, **Text backing**, places a rounded colored backing behind the text; the menu on the right selects the color: black by default, or dark gray, dark blue, dark green, dark red, or dark purple. **Outline** uses no backing and sets off white text with a black outline, as in ordinary video subtitles, covering the least of the screen. With either option, empty areas do not obscure the screen.
@@ -253,12 +254,12 @@ Drag the subtitles to reposition them; the position, size, and font size are res
 ### Menu bar
 
 While SimulSub is running, its icon <img src="images/menubar.png" height="18" alt="SimulSub icon"> appears in the menu bar at the top of the screen. Click it to access:
-- **Translate Text on Screen…**: select text on the screen and translate it (`Control+Option+T`); see [Screen text translation](#screen-text-translation)
+- **Translate Text on Screen…**: select text on the screen and translate it; see [Screen text translation](#screen-text-translation)
 - **Translate Live Chat…**: keep translating new messages in a live chat; see [Live chat translation](#live-chat-translation)
-- Session usage line: read-only display of API call count and estimated cost for the current session
-- **Pause Translation** (`Control+Option+P`): pause translation requests while keeping speech recognition active; uncheck to resume
-- **Hide Subtitle Window** (`Control+Option+H`): temporarily hide the subtitle window; press again to show it
-- **Lock Subtitle Window** (`Control+Option+L`): when checked, clicks on the subtitles pass through to the screen behind them, such as a video's playback controls. While locked, the subtitles cannot be dragged, right-clicked, or resized; uncheck the item to restore these
+- Session usage: the number of translation calls since launch and the estimated cost. Only the number of calls is shown for services priced at 0
+- **Pause Translation**: when checked, the subtitles show only the source text and no translation requests are sent; speech recognition continues. Shortcut: `Control+Option+P`
+- **Hide Subtitle Window**: hide the subtitles temporarily; choose it again to show them. Shortcut: `Control+Option+H`
+- **Lock Subtitle Window**: when checked, clicks on the subtitles pass through to the screen behind them, such as a video's playback controls. While locked, the subtitles cannot be dragged, right-clicked, or resized; uncheck the item to restore these. Shortcut: `Control+Option+L`
 - **Settings…**: change settings; the subtitles stop and the setup window reopens
 - **Open Subtitle History**: open the folder containing saved [transcripts](#transcripts)
 - **Quit SimulSub**: quit the application; this option is also available by right-clicking the subtitles
@@ -269,7 +270,7 @@ While subtitles are running, text on the screen can also be translated, such as 
 
 ### Live chat translation
 
-While subtitles are running, messages in a live chat can be translated continuously. Choose **Translate Live Chat…** from the menu bar, then drag to select the chat area; press `Esc` to cancel. Every second, SimulSub reads the text in the area using the text recognition built into macOS and translates new messages with the current translation model, glossary, and **Context**. The translations appear with the senders' names in a window next to the chat; this window does not appear in screen recordings or screenshots. Do not move the chat after selecting it. Choose **Translate Live Chat…** again to stop.
+While subtitles are running, messages in a live chat can be translated continuously. Choose **Translate Live Chat…** from the menu bar, then drag to select the chat area; press `Esc` to cancel. Every second, SimulSub reads the text in the area using the text recognition built into macOS and translates new messages with the current translation model, glossary, and **Context**. The translations appear with the senders' names in a window next to the chat; this window does not appear in screen recordings or screenshots. Both the YouTube **@name** format and the **name: message** format used by Twitch and other platforms are recognized. Do not move the chat after selecting it. Choose **Translate Live Chat…** again to stop.
 
 ### Glossary
 
@@ -290,9 +291,11 @@ Before translation, SimulSub replaces glossary terms in the source text directly
 
 **Suggest from History…** in the editor sends the 100 most recent subtitles for the same language pair to the selected translation model, which looks for names and proper nouns worth adding; check the suggestions to add them. Each suggestion request makes one call to the translation model.
 
+**Review Recent History…** next to **Glossary** in the **Translation** tab sends the 100 most recent subtitles for the same language pair, the current glossary, and the context to the selected translation model. It lists terms worth adding, likely mistranslations or inconsistencies, and a summary that can be added to the context. Checked terms can be added to the glossary, and the summary can be appended to the context. Each review makes one call to the translation model.
+
 ### Transcripts
 
-The finalized source text and translation of each session are saved as a text file (with a session call-count and cost summary appended on exit), together with an SRT subtitle file of the same name, in `~/Documents/SimulSub 字幕紀錄/`. The SRT file contains bilingual subtitles with the translation above the source text, timed from when **Start** is clicked; it can be loaded in a media player alongside a recording started at the same time. Files older than 14 days are deleted automatically; move any files to be kept to another location.
+The finalized source text and translation of each session are saved as a text file, together with an SRT subtitle file of the same name, in `~/Documents/SimulSub 字幕紀錄/`. On quit, the number of calls and the estimated cost for the session are appended to the end of the text file. The SRT file contains bilingual subtitles with the translation above the source text, timed from when **Start** is clicked; it can be loaded in a media player alongside a recording started at the same time. Files older than 14 days are deleted automatically; move any files to be kept to another location.
 
 ## Updates
 
@@ -345,6 +348,8 @@ Connections are made only when the corresponding feature is used, directly from 
 - **Translation:** the recognized text, the preceding lines with their translations, and the **Context** and **Speaking style** fields are sent to the selected translation service. With automatic context enabled, recent subtitles and the glossary translations are also sent periodically to generate the current topic.
 - **Screen text translation:** the text recognized in the selected area is sent to the selected translation service. The screenshot itself is processed only on the computer and is not sent.
 - **Glossary suggestions:** recent subtitles and the current glossary are sent to the selected translation service.
+- **Review Recent History:** recent subtitles, the current glossary, and the context are sent to the selected translation service.
+- **Fill from Title:** the entered title is sent to the selected translation service.
 - **Update check:** opening the setup window retrieves the latest version number from GitHub; clicking **Update** downloads the new version from GitHub.
 - **Model download:** the first time Whisper is used in the Full edition, the model is downloaded from Hugging Face.
 - **Local mode:** recognition and translation take place entirely on the computer, and nothing is sent out.
