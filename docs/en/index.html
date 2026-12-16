@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimulSub — Real-Time Translated Subtitles for macOS</title>
+<meta name="description" content="Real-time translated floating subtitles for any audio playing on macOS. Captures system or per-app audio for live streams, videos, and online courses. Free, Apple Silicon.">
+<meta property="og:title" content="SimulSub — Real-Time Translated Subtitles for macOS">
+<meta property="og:description" content="Real-time translated floating subtitles for any audio playing on macOS.">
+<meta property="og:type" content="website">
+<link rel="alternate" hreflang="zh-Hant" href="../?lang=zh">
+<link rel="alternate" hreflang="en" href="./">
+<link rel="icon" href="../images/icon.png">
+<style>
+@font-face{font-family:"Barlow Condensed";font-weight:500;font-display:swap;src:url("../fonts/barlow-condensed-500-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-weight:500;font-display:swap;src:url("../fonts/barlow-condensed-500-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+A720-A7FF}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url("../fonts/barlow-condensed-700-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url("../fonts/barlow-condensed-700-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1E00-1E9F,U+A720-A7FF}
+@font-face{font-family:"Flap TC";font-weight:900;font-display:swap;src:url("../fonts/flap-tc.woff") format("woff")}
+@font-face{font-family:"Flap KR";font-weight:900;font-display:swap;src:url("../fonts/flap-kr.woff") format("woff")}
+
+:root{
+  --night:#0e0f29; --tile:#2f3179; --tile-hi:#38398d; --tile-lo:#24256a; --hinge:#0b0c22;
+  --lav:#a6b6fe; --ink:#ffffff; --soft:#c3c9f2; --dim:#8d93c9; --rule:#2a2c63; --live:#fb405e;
+  --flap:"Barlow Condensed","Flap TC","Flap KR","PingFang TC","Hiragino Sans","Apple SD Gothic Neo",sans-serif;
+  --body:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --pad:clamp(20px,5vw,72px); --max:1280px;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{background:var(--night);color:var(--ink);scrollbar-color:var(--tile) var(--night)}
+body{font-family:var(--body);font-size:17px;line-height:1.75;-webkit-font-smoothing:antialiased;background:radial-gradient(120% 60% at 50% -10%,#1c1d52 0,var(--night) 60%)}
+::selection{background:var(--lav);color:var(--night)}
+a{color:var(--lav);text-underline-offset:.22em;text-decoration-thickness:1px}
+a:hover{color:var(--ink)}
+:focus-visible{outline:2px solid var(--lav);outline-offset:3px;border-radius:4px}
+.wrap{max-width:var(--max);margin:0 auto;padding:0 var(--pad)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Top bar */
+.top{display:flex;align-items:center;justify-content:space-between;gap:24px;padding-block:22px}
+.brand{display:flex;align-items:center;gap:14px;color:var(--ink);text-decoration:none;font-family:var(--flap);font-weight:700;font-size:28px;letter-spacing:.02em}
+.brand img{width:56px;height:56px}
+.top nav{display:flex;gap:clamp(14px,2.4vw,30px);font-size:15px}
+.top nav a{color:var(--soft);text-decoration:none}
+.top nav a:hover{color:var(--ink)}
+
+/* Split-flap */
+.board{display:flex;flex-wrap:nowrap;gap:var(--gap)}
+.cell{position:relative;width:var(--cw);height:calc(var(--cw)*1.42);flex:none;perspective:300px;font-family:var(--flap);font-weight:700;font-size:calc(var(--cw)*.78);line-height:1;color:var(--c,var(--ink))}
+.cell .h{position:absolute;left:0;right:0;height:50%;overflow:hidden}
+.cell .h span{position:absolute;left:0;right:0;text-align:center;height:calc(var(--cw)*1.42);line-height:calc(var(--cw)*1.42)}
+.cell .u{top:0;border-radius:calc(var(--cw)*.09) calc(var(--cw)*.09) 0 0;background:linear-gradient(var(--tile-hi),var(--tile))}
+.cell .u span{top:0}
+.cell .d{bottom:0;border-radius:0 0 calc(var(--cw)*.09) calc(var(--cw)*.09);background:linear-gradient(var(--tile),var(--tile-lo))}
+.cell .d span{bottom:0}
+.cell::after{content:"";position:absolute;left:0;right:0;top:calc(50% - 1px);height:2px;background:var(--hinge);z-index:3}
+.cell .fu,.cell .fd{z-index:2;backface-visibility:hidden}
+.cell .fu{transform-origin:50% 100%;animation:fu var(--t,.14s) ease-in forwards}
+.cell .fd{transform-origin:50% 0;transform:rotateX(90deg);animation:fd var(--t,.14s) ease-out var(--t,.14s) forwards}
+@keyframes fu{to{transform:rotateX(-90deg);filter:brightness(.6)}}
+@keyframes fd{from{transform:rotateX(90deg);filter:brightness(1.4)}to{transform:rotateX(0)}}
+
+.label{display:flex;align-items:center;gap:10px;font-family:var(--flap);font-weight:500;font-size:15px;letter-spacing:.22em;color:var(--dim);margin:0 0 10px}
+.label b{color:var(--lav);font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--live);box-shadow:0 0 0 4px rgba(251,64,94,.18)}
+
+/* Hero */
+.hero{padding-block:clamp(20px,4vw,48px) clamp(56px,8vw,104px)}
+.src{--cw:clamp(10px,2.15vw,30px);--gap:clamp(2px,.3vw,4px);--c:var(--lav)}
+.tgt{--cw:clamp(18px,4.1vw,56px);--gap:clamp(3px,.45vw,6px)}
+.rows{display:grid;gap:clamp(18px,2.4vw,30px);width:fit-content;max-width:100%;padding:clamp(14px,2vw,26px);background:#090a1e;border-radius:14px;box-shadow:inset 0 2px 10px rgba(0,0,0,.6),0 0 0 1px var(--rule)}
+.stage{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(260px,1fr);gap:clamp(24px,4vw,56px);margin-top:clamp(32px,4vw,52px);align-items:end}
+.screen{background:var(--hinge);padding:clamp(6px,.8vw,10px);border-radius:12px;box-shadow:0 30px 60px -24px rgba(0,0,0,.7),0 0 0 1px var(--rule)}
+.screen img{display:block;width:100%;height:auto;border-radius:6px}
+.pitch p{font-size:clamp(20px,1.9vw,26px);line-height:1.55;color:var(--ink);font-weight:600;text-wrap:balance}
+.pitch .meta{color:var(--soft);font-size:15px;font-weight:400;margin:16px 0 26px}
+.acts{display:grid;gap:12px}
+.btn{display:flex;align-items:center;justify-content:space-between;gap:16px;text-decoration:none;font-weight:700;font-size:19px;padding:18px 24px;border-radius:7px;transition:transform .2s cubic-bezier(.2,.8,.2,1),filter .2s;box-shadow:0 10px 20px -12px rgba(0,0,0,.8)}
+.btn.main{color:var(--night);background:linear-gradient(#fff 0 50%,#e6e8f8 50%)}
+.btn.alt{color:var(--ink);background:linear-gradient(var(--tile-hi) 0 50%,var(--tile-lo) 50%)}
+.btn:hover{filter:brightness(1.12)}
+.btn.main:hover{color:#1d2a8f}
+.btn:active{transform:translateY(1px)}
+.btn svg{width:20px;height:20px;flex:none}
+
+/* Sections */
+section{padding:clamp(56px,8vw,104px) 0;border-top:1px solid var(--rule)}
+h2{font-size:clamp(28px,3vw,40px);line-height:1.25;font-weight:700;margin-bottom:clamp(24px,3vw,40px);text-wrap:balance}
+.lede strong{display:block;color:var(--ink);font-size:clamp(20px,1.8vw,24px);margin-bottom:6px}
+.lede{color:var(--soft);max-width:62ch;margin:-16px 0 36px}
+
+/* Features timetable */
+.timetable{border-top:2px solid var(--tile)}
+.tr{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(16px,4vw,56px);padding:clamp(22px,3vw,34px) 0;border-bottom:1px solid var(--rule);align-items:start}
+.tr .board{--cw:clamp(20px,2.3vw,32px);--gap:3px;flex-wrap:wrap;row-gap:6px}
+.tr p{color:var(--soft);max-width:60ch}
+.tr p strong{color:var(--ink);font-weight:600}
+
+/* Section heading split-flap */
+.sh .board{--cw:clamp(30px,3.4vw,48px);--gap:4px;flex-wrap:wrap;row-gap:6px}
+
+/* More features */
+.list{border-top:2px solid var(--tile)}
+.list .r{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:clamp(16px,4vw,56px);padding:16px 0;border-bottom:1px solid var(--rule)}
+.list b{font-weight:600}
+.list span{color:var(--soft)}
+
+/* Editions */
+.eds{border-top:2px solid var(--tile)}
+.eds .r{display:grid;grid-template-columns:minmax(0,3.6fr) minmax(0,2.6fr) minmax(0,3.4fr) minmax(0,1.3fr);gap:clamp(14px,2.4vw,32px);padding:22px 0;border-bottom:1px solid var(--rule);align-items:start}
+.eds .hd{padding:12px 0;font-family:var(--flap);font-weight:500;font-size:14px;letter-spacing:.2em;color:var(--dim)}
+.eds .r>div{color:var(--soft)}
+.eds .name{display:grid;gap:4px;color:var(--ink)!important}
+.eds .name b{font-size:22px}
+.eds .k{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.eds .name code{font:15px ui-monospace,"SF Mono",Menlo,monospace;color:var(--lav)}
+.note{color:var(--soft);margin-top:24px;max-width:70ch}
+
+/* Install */
+.cmd{display:flex;align-items:stretch;background:#090a1e;border-radius:10px;box-shadow:inset 0 2px 10px rgba(0,0,0,.6),0 0 0 1px var(--rule);overflow:hidden}
+.cmd code{flex:1;min-width:0;overflow-x:auto;padding:20px 22px;font:15px/1.6 ui-monospace,"SF Mono",Menlo,monospace;color:var(--lav);white-space:nowrap;scrollbar-width:thin}
+.cmd code::before{content:"$ ";color:var(--dim)}
+.copy{flex:none;border:0;border-left:1px solid var(--rule);background:linear-gradient(var(--tile-hi) 0 50%,var(--tile-lo) 50%);color:var(--ink);font:600 15px var(--body);padding:0 22px;cursor:pointer;min-width:96px;transition:filter .2s}
+.copy:hover{filter:brightness(1.15)}
+.copy.ok{background:var(--lav);color:var(--night)}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{font:600 15px var(--body);color:var(--soft);border:0;border-radius:5px;padding:9px 18px;cursor:pointer;background:linear-gradient(var(--tile-hi) 0 50%,var(--tile-lo) 50%)}
+.tabs button[aria-pressed="true"]{color:var(--night);background:linear-gradient(#fff 0 50%,#e6e8f8 50%)}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(24px,5vw,72px);margin-top:40px}
+.steps h3{font-size:19px;margin-bottom:8px}
+.steps p{color:var(--soft)}
+.req{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.req span{font-size:14px;color:var(--soft);box-shadow:inset 0 0 0 1px var(--rule);border-radius:6px;padding:4px 12px}
+
+/* Footer */
+footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);font-size:15px}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:24px 48px}
+.foot nav{display:flex;flex-wrap:wrap;gap:10px 24px}
+.foot nav a{color:var(--soft)}
+.foot p{max-width:52ch}
+
+@media (max-width:560px){
+  .src{display:grid;grid-template-columns:repeat(15,1fr);--cw:calc((100vw - 2*var(--pad) - 14*var(--gap))/15 - .5px);row-gap:5px}
+}
+@media (max-width:860px){
+  .top nav a:not(.gh){display:none}
+  .stage{grid-template-columns:1fr}
+  .tr,.list .r,.steps{grid-template-columns:1fr}
+  .list .r{gap:2px}
+  .eds .hd{display:none}
+  .eds .r{grid-template-columns:1fr 1fr;row-gap:14px}
+  .eds .name{grid-column:1/-1}
+  .eds .k{position:static;width:auto;height:auto;clip-path:none;display:block;font-family:var(--flap);font-size:13px;letter-spacing:.2em;color:var(--dim)}
+  .tr .board{--cw:clamp(20px,6vw,30px)}
+}
+@media (prefers-reduced-motion:reduce){
+  .cell .fu,.cell .fd{animation:none!important;display:none}
+  .btn{transition:none}
+}
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="../images/icon.png" alt="" width="56" height="56">SimulSub</a>
+  <nav aria-label="Page navigation"><a href="#features">Features</a><a href="#editions">Editions &amp; Pricing</a><a href="#install">Install</a><a class="gh" href="https://github.com/CHC108/SimulSub-app">GitHub</a><a class="gh" href="../?lang=zh" lang="zh-Hant">中文</a></nav>
+</header>
+
+<main>
+<div class="wrap hero">
+  <h1 class="sr">SimulSub: Real-Time Translated Subtitles for macOS</h1>
+  <div class="rows" aria-hidden="true">
+    <div>
+      <p class="label"><span class="dot"></span>SOURCE <b id="lang">JA</b></p>
+      <div class="board src" id="src"></div>
+    </div>
+    <div>
+      <p class="label">TRANSLATION <b>EN</b></p>
+      <div class="board tgt" id="tgt"></div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="screen"><img src="subtitles.webp" width="1280" height="722" alt="SimulSub displaying real-time Japanese speech recognition and English translated subtitles over a news video"></div>
+    <div class="pitch">
+      <p>Real-time translated floating subtitles for anything playing on macOS.</p>
+      <p class="meta">Free · macOS 14+ · Apple Silicon</p>
+      <div class="acts">
+        <a class="btn main" href="https://github.com/CHC108/SimulSub-app/releases/latest">Download SimulSub<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 3v11m0 0l-4.5-4.5M10 14l4.5-4.5M4 17h12"/></svg></a>
+        <a class="btn alt" href="https://github.com/CHC108/SimulSub-app/blob/main/README.en.md">Documentation<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10h11m0 0l-4.5-4.5M15 10l-4.5 4.5"/></svg></a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <h2 class="sh"><span class="board" data-word="FEATURES" aria-hidden="true"></span><span class="sr">Features</span></h2>
+    <p class="lede"><strong>Understand foreign audio the moment it's spoken.</strong>SimulSub captures system audio on your Mac, recognizes and translates speech in real time, and renders floating subtitles right over whatever you're watching.</p>
+    <div class="timetable">
+      <div class="tr"><div class="board" data-word="ANY APP" aria-hidden="true"></div><span class="sr">Any app</span><p><strong>Works with any audio source.</strong>Use it with browsers, video players, and online course platforms—no extensions or plugins required. Capture all system audio or isolate a single app.</p></div>
+      <div class="tr"><div class="board" data-word="STREAMING" aria-hidden="true"></div><span class="sr">Streaming</span><p><strong>Subtitles appear before the sentence ends</strong> and update live as the speaker talks. The previous line stays above so you can glance back anytime.</p></div>
+      <div class="tr"><div class="board" data-word="LOCAL MODE" aria-hidden="true"></div><span class="sr">Local mode</span><p><strong>Free open-source app.</strong>Standard uses your own API key (billed by your provider based on usage). Full adds offline local mode—speech recognition and translation run entirely on your Mac with no API key.</p></div>
+    </div>
+  </div>
+</section>
+
+<section aria-labelledby="more">
+  <div class="wrap">
+    <h2 class="sh" id="more"><span class="board" data-word="MORE FEATURES" aria-hidden="true"></span><span class="sr">More features</span></h2>
+    <div class="list">
+      <div class="r"><b>Screen OCR Translation</b><span>Press Control+Option+T and drag over any on-screen text to translate it.</span></div>
+      <div class="r"><b>Live Chat Translation</b><span>Select a livestream chat region to translate incoming messages alongside audio.</span></div>
+      <div class="r"><b>Custom Glossaries</b><span>Lock in translations for names and domain terms, and fix recurring ASR mishearings.</span></div>
+      <div class="r"><b>Scenes</b><span>Save languages, context prompts, and glossaries as presets to switch in one click.</span></div>
+      <div class="r"><b>Multi-Speaker Mode</b><span>Keep more recent lines visible during panels or collabs and adapt tone per speaker.</span></div>
+      <div class="r"><b>Global Shortcuts</b><span>Control+Option+P, H, L to pause translation, hide, or click-through lock subtitles.</span></div>
+      <div class="r"><b>Hide in Recordings</b><span>Exclude the subtitle overlay from screen recordings and screenshots.</span></div>
+      <div class="r"><b>Subtitle Styling</b><span>Customize font, background fill or text outline, and whether to keep the previous line.</span></div>
+      <div class="r"><b>Apple Speech</b><span>Built-in on-device speech recognition on macOS 26+, free with zero API cost.</span></div>
+      <div class="r"><b>Multi-Language</b><span>Supports 11 source languages and 10 target languages.</span></div>
+      <div class="r"><b>UI Languages</b><span>English, Traditional Chinese, and Japanese.</span></div>
+      <div class="r"><b>In-App Updates</b><span>Check and install new releases directly from the Settings window.</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="editions">
+  <div class="wrap">
+    <h2 class="sh"><span class="board" data-word="TWO EDITIONS" aria-hidden="true"></span><span class="sr">Two editions</span></h2>
+    <div class="eds">
+      <div class="r hd" aria-hidden="true"><span>EDITION</span><span>RECOGNITION</span><span>TRANSLATION</span><span>SIZE</span></div>
+      <div class="r"><div class="name"><b>Standard</b><code>SimulSub.zip</code></div><div><span class="k">RECOGNITION</span>Gemini Live</div><div><span class="k">TRANSLATION</span>Gemini, Claude, or OpenAI-compatible</div><div><span class="k">SIZE</span>~47 MB</div></div>
+      <div class="r"><div class="name"><b>Full</b><code>SimulSub-Full.zip</code></div><div><span class="k">RECOGNITION</span>Gemini Live, or local Whisper (MLX)</div><div><span class="k">TRANSLATION</span>Everything in Standard, plus local Ollama</div><div><span class="k">SIZE</span>~307 MB</div></div>
+    </div>
+    <p class="note">Cloud APIs are billed by each provider to your own account based on usage. Full's local mode runs Whisper and Ollama on-device with no API key and zero fees (32 GB+ RAM recommended). Most users should start with Standard and only download Full if offline mode is needed. See <a href="https://github.com/CHC108/SimulSub-app/blob/main/README.en.md">README.en.md</a> for API key setup and cost details.</p>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <h2 class="sh"><span class="board" data-word="INSTALL" aria-hidden="true"></span><span class="sr">Install</span></h2>
+    <p class="lede">Open Terminal, paste the command below, and press Return. It downloads the latest release, verifies the signature, installs to Applications, and launches SimulSub.</p>
+    <div class="tabs" role="group" aria-label="Edition">
+      <button type="button" aria-pressed="true" data-cmd="curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh | sh">Standard</button>
+      <button type="button" aria-pressed="false" data-cmd="curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh | sh -s -- --full">Full</button>
+    </div>
+    <div class="cmd"><code id="cmd">curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh | sh</code><button type="button" class="copy" id="copy">Copy</button></div>
+    <div class="steps">
+      <div><h3>Manual Install</h3><p>Download the zip from <a href="https://github.com/CHC108/SimulSub-app/releases/latest">Releases</a>, unzip, and drag SimulSub to Applications. On first launch, allow it in System Settings → Privacy &amp; Security ("Open Anyway"). See <a href="https://github.com/CHC108/SimulSub-app/blob/main/README.en.md">Documentation</a> for details.</p></div>
+      <div><h3>Get Started</h3><p>Paste your Gemini API key, choose your source and target languages, and click Start. Grant Screen &amp; System Audio Recording permission when prompted and reopen SimulSub. Only audio is captured—never your screen.</p>
+        <div class="req"><span>macOS 14+</span><span>Apple Silicon (M1 or newer)</span><span>No Intel Mac support</span></div></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p>SimulSub collects no analytics and sends no telemetry to the developer. Free, open-source software (GPL-3.0), provided as-is without warranty.</p>
+    <nav aria-label="Other links"><a href="https://github.com/CHC108/SimulSub-app">GitHub</a><a href="https://github.com/CHC108/SimulSub-app/issues">Issues</a><a href="../?lang=zh" lang="zh-Hant">中文</a><a href="https://github.com/CHC108/SimulSub-app/blob/main/README.ja.md" lang="ja">日本語</a></nav>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const pool = 'ABCDEFGHIJKLMNOPQRSTUVWXYZあかさ가나다字幕翻譯';
+  const make = (board, n) => {
+    board.innerHTML = '';
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('span');
+      c.className = 'cell';
+      c.innerHTML = '<span class="h u"><span></span></span><span class="h d"><span></span></span>';
+      c.dataset.ch = ' ';
+      board.append(c);
+    }
+    return [...board.children];
+  };
+  const set = (c, ch) => { c.querySelectorAll('.u span, .d span').forEach((s) => (s.textContent = ch)); c.dataset.ch = ch; };
+  const flip = (c, ch) => {
+    const old = c.dataset.ch;
+    c.querySelectorAll('.fu, .fd').forEach((e) => e.remove());
+    c.querySelector('.d span').textContent = old;
+    if (old === ch || still) { set(c, ch); return; }
+    c.dataset.ch = ch;
+    const fu = document.createElement('span'); fu.className = 'h u fu'; fu.innerHTML = '<span></span>'; fu.firstChild.textContent = old;
+    const fd = document.createElement('span'); fd.className = 'h d fd'; fd.innerHTML = '<span></span>'; fd.firstChild.textContent = ch;
+    c.querySelector('.u span').textContent = ch;
+    c.append(fu, fd);
+    setTimeout(() => { if (!fd.isConnected) return; c.querySelector('.d span').textContent = c.dataset.ch; fu.remove(); fd.remove(); }, 300);
+  };
+  const show = (cells, text, base = 0) => {
+    const chars = [...text.padEnd(cells.length)];
+    cells.forEach((c, i) => {
+      const target = chars[i];
+      (c.timers || []).forEach(clearTimeout); c.timers = [];
+      if (still) { set(c, target); return; }
+      const spins = target === ' ' && c.dataset.ch === ' ' ? 0 : 2 + ((i * 7) % 4);
+      for (let k = 0; k <= spins; k++) {
+        const ch = k === spins ? target : pool[(i * 13 + k * 5) % pool.length];
+        c.timers.push(setTimeout(() => flip(c, ch), base + i * 28 + k * 300));
+      }
+    });
+  };
+
+  const lines = [
+    ['JA', 'リアルタイム翻訳字幕'],
+    ['ZH', '即時翻譯浮動字幕'],
+    ['ES', 'SUBTÍTULOS EN DIRECTO'],
+    ['KO', '실시간 번역 자막'],
+    ['DE', 'LIVE-ÜBERSETZTE UNTERTITEL'],
+    ['FR', 'SOUS-TITRES TRADUITS'],
+    ['PT', 'LEGENDAS TRADUZIDAS'],
+    ['IT', 'SOTTOTITOLI TRADOTTI'],
+  ];
+  const cols = matchMedia('(max-width:560px)').matches ? 15 : 26, rows = cols === 15 ? 2 : 1;
+  const fit = (text) => {
+    const out = [''];
+    text.split(' ').forEach((w) => {
+      const cur = out[out.length - 1];
+      if (!cur) out[out.length - 1] = w;
+      else if ([...cur].length + 1 + [...w].length <= cols) out[out.length - 1] = cur + ' ' + w;
+      else out.push(w);
+    });
+    return out.slice(0, rows).map((l) => l.padEnd(cols)).join('').padEnd(cols * rows);
+  };
+  const src = make(document.getElementById('src'), cols * rows);
+  const tgt = make(document.getElementById('tgt'), 14);
+  const lang = document.getElementById('lang');
+  src.forEach((c, i) => set(c, [...fit(lines[0][1])][i]));
+  tgt.forEach((c, i) => set(c, 'LIVE SUBTITLES'[i]));
+  let n = 1;
+  const cycle = () => {
+    const [code, text] = lines[n++ % lines.length];
+    lang.textContent = code;
+    show(src, fit(text));
+    show(tgt, 'LIVE SUBTITLES', 900);
+  };
+  if (!still) setInterval(() => { if (!document.hidden) cycle(); }, 5200);
+
+  document.querySelectorAll('.board[data-word]').forEach((b) => {
+    const word = b.dataset.word;
+    const cells = make(b, [...word].length);
+    cells.forEach((c, i) => set(c, [...word][i]));
+    if (still || !('IntersectionObserver' in window)) return;
+    new IntersectionObserver((es, io) => es.forEach((e) => { if (e.isIntersecting) { show(cells, word); io.disconnect(); } }), { threshold: .6 }).observe(b);
+  });
+
+  const cmd = document.getElementById('cmd'), copy = document.getElementById('copy');
+  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    cmd.textContent = b.dataset.cmd;
+    copy.textContent = 'Copy'; copy.classList.remove('ok');
+  }));
+  copy.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(cmd.textContent); copy.textContent = 'Copied'; copy.classList.add('ok'); }
+    catch { getSelection().selectAllChildren(cmd); copy.textContent = 'Press ⌘C'; }
+    setTimeout(() => { copy.textContent = 'Copy'; copy.classList.remove('ok'); }, 2400);
+  });
+})();
+</script>
+</body>
+</html>
