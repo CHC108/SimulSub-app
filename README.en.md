@@ -270,7 +270,7 @@ While subtitles are running, text on the screen can also be translated, such as 
 
 ### Live chat translation
 
-While subtitles are running, messages in a live chat can be translated continuously. Choose **Translate Live Chat…** from the menu bar, then drag to select the chat area; press `Esc` to cancel. Every second, SimulSub reads the text in the area using the text recognition built into macOS and translates new messages with the current translation model, glossary, and **Context**. The translations appear with the senders' names in a window next to the chat; this window does not appear in screen recordings or screenshots. Both the YouTube **@name** format and the **name: message** format used by Twitch and other platforms are recognized. Do not move the chat after selecting it. Choose **Translate Live Chat…** again to stop.
+While subtitles are running, messages in a live chat can be translated continuously. Choose **Translate Live Chat…** from the menu bar, then drag to select the chat area; press `Esc` to cancel. Every second, SimulSub reads the text in the area using the text recognition built into macOS and translates new messages with the current translation model, glossary, and **Context**. The translations appear with the senders' names in a window next to the chat; this window does not appear in screen recordings or screenshots. Both the YouTube `@name` format and the `name: message` format used by Twitch and other platforms are recognized. Do not move the chat after selecting it. Choose **Translate Live Chat…** again to stop.
 
 ### Glossary
 
