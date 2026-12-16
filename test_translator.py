@@ -646,6 +646,344 @@ class TestOpenAICompat:
             b.chat("s", [{"role": "user", "content": "u"}])
 
 
+class TestSessionStats:
+    """本場用量：每次翻譯累加進 _session_stats（不像 _stats 每分鐘歸零），選單列與字幕紀錄共用同一段文字。"""
+
+    class Fake:
+        name, model = "fake", "m"
+        def __init__(self, price_in=0.0, price_out=0.0, reply="好冷"):
+            self.price_in, self.price_out, self.reply = price_in, price_out, reply
+        def chat(self, system, messages):
+            return self.reply, 1000, 200
+
+    @pytest.fixture(autouse=True)
+    def _reset(self, monkeypatch):
+        for d in (config._session_stats, config._stats):
+            for k in list(d):
+                monkeypatch.setitem(d, k, d[k])
+        config._session_stats.update(calls=0, partial=0, input=0, output=0, cost=0.0)
+        config._stats.update(calls=0, partial=0, input=0, output=0, since=None)
+        monkeypatch.setattr(llm, "apply_glossary", lambda s: s)
+
+    def test_translate_accumulates(self):
+        b = self.Fake(price_in=1.0, price_out=5.0)
+        llm.translate(b, "寒い")
+        llm.translate(b, "寒い")
+        s = config._session_stats
+        assert (s["calls"], s["input"], s["output"]) == (2, 2000, 400)
+        assert s["cost"] == pytest.approx(2 * (1000 * 1.0 + 200 * 5.0) / 1_000_000)
+
+    def test_empty_reply_still_counted(self):
+        llm.translate(self.Fake(reply=""), "寒い")
+        assert config._session_stats["calls"] == 1
+
+    def test_openai_compat_custom_price(self):
+        b = llm.OpenAICompatBackend("http://localhost:9999/v1", "k", "m", price_in=2.0, price_out=8.0)
+        assert (b.price_in, b.price_out) == (2.0, 8.0)
+        b.chat = lambda system, messages: ("好冷", 500_000, 100_000)
+        llm.translate(b, "寒い")
+        assert config._session_stats["cost"] == pytest.approx(0.5 * 2.0 + 0.1 * 8.0)
+
+    def test_openai_compat_default_free(self):
+        b = llm.OpenAICompatBackend("http://localhost:9999/v1", "k", "m")
+        assert (b.price_in, b.price_out) == (0.0, 0.0)
+
+    def test_openai_compat_price_from_config(self, monkeypatch):
+        monkeypatch.setattr(llm, "load_config", lambda: {"llm_backend": "openai", "llm_model": "m",
+                                                         "price_in": 0.5, "price_out": 1.5})
+        monkeypatch.setenv("OPENAI_COMPAT_BASE_URL", "http://localhost:9999/v1")
+        b = llm.create_backend()
+        assert (b.price_in, b.price_out) == (0.5, 1.5)
+
+    def test_format_paid(self, monkeypatch):
+        from simulsub import i18n
+        monkeypatch.setattr(i18n, "LANG", "zh")
+        config._session_stats.update(calls=12, cost=0.00341)
+        assert llm.format_session_stats(self.Fake(1.0, 5.0)) == "本場：12 次呼叫｜$0.0034"
+
+    def test_format_free_tier(self, monkeypatch):
+        from simulsub import i18n
+        monkeypatch.setattr(i18n, "LANG", "zh")
+        config._session_stats.update(calls=12)
+        assert llm.format_session_stats(self.Fake()) == "本場：12 次呼叫（免費層）"
+
+    def test_format_english(self, monkeypatch):
+        from simulsub import i18n
+        monkeypatch.setattr(i18n, "LANG", "en")
+        config._session_stats.update(calls=3, cost=0.01)
+        assert llm.format_session_stats(self.Fake(1.0, 5.0)) == "This session: 3 calls | $0.0100"
+
+
+class TestPauseAndHotkeys:
+    """暫停翻譯時不能呼叫 backend.chat；全域快速鍵靠 id 分派到各自的 callback。"""
+
+    class Fake:
+        name, model = "fake", "m"
+        price_in = price_out = 0.0
+        def __init__(self):
+            self.calls = 0
+        def chat(self, system, messages):
+            self.calls += 1
+            return "好冷", 1, 1
+
+    @pytest.fixture(autouse=True)
+    def _pause(self, monkeypatch):
+        monkeypatch.setattr(config, "paused", config.paused.__class__())
+        monkeypatch.setattr(app, "print_result", lambda *a, **k: self.shown.append(a[:2]))
+        monkeypatch.setattr(llm, "apply_glossary", lambda s: s)
+        self.shown = []
+
+    def test_final_paused_shows_source_only(self):
+        b = self.Fake()
+        config.paused.set()
+        app.make_emitter(b, "", "", None)("寒いですね今日は")
+        assert b.calls == 0
+        assert self.shown == [("寒いですね今日は", "")]
+
+    def test_final_resumes_after_clear(self):
+        b = self.Fake()
+        config.paused.set()
+        config.paused.clear()
+        app.make_emitter(b, "", "", None)("寒いですね今日は")
+        assert b.calls == 1
+
+    def test_partial_paused_skips(self):
+        b = self.Fake()
+        m = app.LatestOnly()
+        m.put("寒いですね今日は")
+        config.paused.set()
+        app._translate_one_partial(b, m, "", "")
+        assert b.calls == 0
+        assert m.take(0.01) == (0, None)     # 暫停時照樣取走，恢復後不會翻到過期的原文
+
+    def test_hotkey_dispatch_by_id(self, monkeypatch):
+        from simulsub import screen
+        hit = []
+        monkeypatch.setattr(screen, "_callbacks", {1: lambda: hit.append("t"), 2: lambda: hit.append("p")})
+        screen._dispatch(2)
+        screen._dispatch(1)
+        screen._dispatch(99)                 # 沒註冊的 id 忽略
+        assert hit == ["p", "t"]
+
+
+class TestSessionReview:
+    """場後審查：三個區塊各自解析，缺的、寫「無」的是空的，已在詞彙表的詞不再建議。"""
+
+    FULL = ("[詞彙]\nfoo => 甲\n- bar => 乙（人名）\nbaz => 丙\n"
+            "[問題]\n1. 「qux」譯成「丁」，前後不一致\n- 漏翻一句\n"
+            "[背景]\n在討論新作品的發售日。")
+
+    class Fake:
+        price_in = price_out = 0.0
+        def __init__(self, reply):
+            self.reply, self.sent = reply, None
+        def chat(self, system, messages):
+            self.sent = (system, messages)
+            return self.reply, 0, 0
+
+    def test_three_sections(self):
+        r = llm.parse_session_review(self.FULL, {"baz": "丙"})
+        assert r == {"glossary": [("foo", "甲"), ("bar", "乙")],
+                     "issues": ["「qux」譯成「丁」，前後不一致", "漏翻一句"],
+                     "context_summary": "在討論新作品的發售日。"}
+
+    def test_missing_and_none_sections(self):
+        r = llm.parse_session_review("【詞彙】\n無\n**背景**：\nfoo bar", {})
+        assert r == {"glossary": [], "issues": [], "context_summary": "foo bar"}
+
+    def test_empty_output(self):
+        assert llm.parse_session_review("", {}) == {"glossary": [], "issues": [], "context_summary": ""}
+
+    def test_text_before_first_section_ignored(self):
+        assert llm.parse_session_review("好的，以下是結果\nfoo => 甲\n[詞彙]\nbar => 乙", {})["glossary"] == [("bar", "乙")]
+
+    def test_issues_capped(self):
+        text = "[問題]\n" + "\n".join(f"- 問題{i}" for i in range(9))
+        assert len(llm.parse_session_review(text, {})["issues"]) == llm.REVIEW_MAX_ISSUES
+
+    def test_review_uses_given_backend(self):
+        b = self.Fake(self.FULL)
+        r = llm.review_session_logs(b, [("foo です", "是甲")], {"baz": "丙"}, "雜談", "日文", "繁體中文")
+        assert r["glossary"] == [("foo", "甲"), ("bar", "乙")]
+        system, messages = b.sent
+        assert "日文" in system and "繁體中文" in system
+        content = messages[0]["content"]
+        assert "雜談" in content and "baz => 丙" in content and "foo です → 是甲" in content
+
+    def test_review_empty_reply(self):
+        r = llm.review_session_logs(self.Fake(""), [("a", "b")], {}, "", "日文", "繁體中文")
+        assert r == {"glossary": [], "issues": [], "context_summary": ""}
+
+
+class TestSceneFields:
+    """依標題建議三欄：各區塊解析成字串，缺的、寫「無」的是空字串；辨識提示整理成頓號分隔。"""
+
+    class Fake:
+        price_in = price_out = 0.0
+        def __init__(self, reply):
+            self.reply, self.sent = reply, None
+        def chat(self, system, messages):
+            self.sent = (system, messages)
+            return self.reply, 0, 0
+
+    FULL = "[背景]\n資料結構課程，講二元搜尋樹\n[語氣]\n- 正式\n- 耐心\n[提示]\n二分探索木、ノード, 回転，ノード、「AVL木」。"
+
+    def test_three_fields(self):
+        assert llm.parse_scene_fields(self.FULL) == {
+            "context": "資料結構課程，講二元搜尋樹", "tone": "正式、耐心",
+            "whisper_prompt": "二分探索木、ノード、回転、AVL木"}
+
+    def test_missing_and_none(self):
+        assert llm.parse_scene_fields("【背景】\n雜談\n**語氣**：\n無") == {
+            "context": "雜談", "tone": "", "whisper_prompt": ""}
+
+    def test_empty_output(self):
+        assert llm.parse_scene_fields("") == {"context": "", "tone": "", "whisper_prompt": ""}
+
+    def test_suggest_uses_backend_and_languages(self):
+        b = self.Fake(self.FULL)
+        r = llm.suggest_scene_fields(b, "第 5 講：二分探索木", "日文", "繁體中文")
+        assert r["tone"] == "正式、耐心"
+        system, messages = b.sent
+        assert "日文" in system and "繁體中文" in system
+        assert "第 5 講：二分探索木" in messages[0]["content"]
+
+    def test_suggest_empty_reply(self):
+        assert llm.suggest_scene_fields(self.Fake(""), "x", "日文", "繁體中文") == {
+            "context": "", "tone": "", "whisper_prompt": ""}
+
+
+class TestConversationMode:
+    def test_merge_wait_overridable(self, monkeypatch):
+        for k in config.OVERRIDABLE:
+            monkeypatch.setattr(config, k, getattr(config, k))
+        config.apply_overrides({"merge_wait_seconds": 2.5})
+        assert config.MERGE_WAIT_SECONDS == 2.5
+        config.apply_overrides({})                  # 沒寫就維持目前的值
+        assert config.MERGE_WAIT_SECONDS == 2.5
+
+    def test_app_reads_merge_wait_at_runtime(self):
+        # app 不能 from .config import MERGE_WAIT_SECONDS，否則拿到覆寫前的舊值
+        assert not hasattr(app, "MERGE_WAIT_SECONDS")
+
+    def test_short_partial_keeps_final(self, monkeypatch):
+        monkeypatch.setattr(config, "PARTIAL_MIN_CHARS", 8)
+        assert ui._keep_final(True, "うん")
+        assert not ui._keep_final(True, "それでね、昨日の話なんだけど")
+        assert not ui._keep_final(False, "うん")    # 畫面上沒有定稿就照常顯示
+
+    def test_default_prompt_leaves_speaker_switch_to_note(self):
+        # 多人對話的說明只在多人模式由 MULTI_SPEAKER_NOTE 注入，通用 prompt 不帶
+        assert "多人對話" not in llm.DEFAULT_SYSTEM_PROMPT
+        assert "不用第一人稱代答" in llm.DEFAULT_SYSTEM_PROMPT
+
+
+class TestMultiSpeaker:
+    @pytest.fixture(autouse=True)
+    def _restore(self, monkeypatch):
+        for k in ("MULTI_SPEAKER", "MERGE_WAIT_SECONDS", "HISTORY_SIZE"):
+            monkeypatch.setattr(config, k, getattr(config, k))
+        monkeypatch.setattr(config, "MERGE_WAIT_SECONDS", 6.0)
+        monkeypatch.setattr(config, "HISTORY_SIZE", 3)
+
+    def test_defaults_applied(self):
+        config.apply_multi_speaker({"multi_speaker": True})
+        assert config.MULTI_SPEAKER
+        assert config.MERGE_WAIT_SECONDS == 1.5
+        assert config.HISTORY_SIZE == 5
+
+    def test_manual_overrides_win(self):
+        cfg = {"multi_speaker": True, "merge_wait_seconds": 3.0, "history_size": 2}
+        config.apply_overrides(cfg)
+        config.apply_multi_speaker(cfg)
+        assert config.MERGE_WAIT_SECONDS == 3.0
+        assert config.HISTORY_SIZE == 2
+
+    def test_history_not_lowered(self, monkeypatch):
+        monkeypatch.setattr(config, "HISTORY_SIZE", 8)
+        config.apply_multi_speaker({"multi_speaker": True})
+        assert config.HISTORY_SIZE == 8
+
+    def test_off_changes_nothing(self):
+        config.apply_multi_speaker({})
+        assert not config.MULTI_SPEAKER
+        assert (config.MERGE_WAIT_SECONDS, config.HISTORY_SIZE) == (6.0, 3)
+
+    def test_prompt_note(self, monkeypatch):
+        monkeypatch.setattr(llm, "SYSTEM_PROMPT_FILE", "/nonexistent")
+        monkeypatch.setattr(config, "src_lang", config.LANGUAGE_OPTIONS["src"][0])
+        monkeypatch.setattr(config, "tgt_lang", config.LANGUAGE_OPTIONS["tgt"][0])
+        assert llm.MULTI_SPEAKER_NOTE not in llm.build_system_prompt("", "")
+        config.apply_multi_speaker({"multi_speaker": True})
+        p = llm.build_system_prompt("內容背景：雜談。", "")
+        assert "內容背景：雜談。" + llm.MULTI_SPEAKER_NOTE in p
+
+    def test_prompt_note_with_local_file(self, monkeypatch, tmp_path):
+        f = tmp_path / "system_prompt.txt"
+        f.write_text("{bg_note}{tone_note}譯成{tgt}", encoding="utf-8")
+        monkeypatch.setattr(llm, "SYSTEM_PROMPT_FILE", str(f))
+        monkeypatch.setattr(config, "src_lang", config.LANGUAGE_OPTIONS["src"][0])
+        monkeypatch.setattr(config, "tgt_lang", config.LANGUAGE_OPTIONS["tgt"][0])
+        config.apply_multi_speaker({"multi_speaker": True})
+        assert llm.MULTI_SPEAKER_NOTE in llm.build_system_prompt("", "")
+
+
+class TestEarlyFinal:
+    """Live 遲遲不給定稿時，從已確認的暫時結果切出說完的句子提前送翻；定稿來時扣掉送過的前段。"""
+
+    def test_pop_completed_sentence(self):
+        head, emitted = textproc.pop_completed_prefix("今日はいい天気ですね。それで", "")
+        assert head == "今日はいい天気ですね。"
+        assert emitted == "今日はいい天気ですね。"
+
+    def test_no_cut_without_next_sentence(self):
+        assert textproc.pop_completed_prefix("今日はいい天気ですね。", "") == ("", "")
+        assert textproc.pop_completed_prefix("今日はいい天気ですね？！ ", "") == ("", "")
+
+    def test_too_short_not_cut(self):
+        assert textproc.pop_completed_prefix("うん。それでね", "") == ("", "")
+
+    def test_cut_at_last_sentence_end_with_text_after(self):
+        head, _ = textproc.pop_completed_prefix("今日はいい天気ですね。散歩に行こうか？じゃあ", "")
+        assert head == "今日はいい天気ですね。散歩に行こうか？"
+
+    def test_two_cuts_accumulate(self):
+        head1, emitted = textproc.pop_completed_prefix("今日はいい天気ですね。散歩", "")
+        head2, emitted = textproc.pop_completed_prefix("今日はいい天気ですね。散歩に行きましょうか。うん", emitted)
+        assert head1 == "今日はいい天気ですね。"
+        assert head2 == "散歩に行きましょうか。"
+        assert emitted == "今日はいい天気ですね。散歩に行きましょうか。"
+        # 第二次之後沒有新的完整句就不再切
+        assert textproc.pop_completed_prefix("今日はいい天気ですね。散歩に行きましょうか。うん", emitted) == ("", emitted)
+
+    def test_rewritten_prefix_still_cuts(self):
+        # Live 改了已送前段裡的一個字，仍要對得上，不能把前段再送一次
+        head, emitted = textproc.pop_completed_prefix("今日はいい天気だね。散歩に行きましょうか。うん",
+                                                      "今日はいい天気ですね。")
+        assert head == "散歩に行きましょうか。"
+
+    def test_strip_exact(self):
+        assert textproc.strip_emitted_prefix("今日はいい天気ですね。散歩に行こう", "今日はいい天気ですね。") == "散歩に行こう"
+        assert textproc.strip_emitted_prefix("今日はいい天気ですね。", "今日はいい天気ですね。") == ""
+        assert textproc.strip_emitted_prefix("foo", "") == "foo"
+
+    def test_strip_with_small_rewrite(self):
+        emitted = "今日はいい天気ですね。"
+        assert textproc.strip_emitted_prefix("今日はいい天気だね。散歩に行こう", emitted) == "散歩に行こう"
+        assert textproc.strip_emitted_prefix("今日はいい天気でしたね、散歩に行こう", emitted) == "散歩に行こう"
+
+    def test_strip_final_dropped_period(self):
+        # 定稿把句點拿掉時不能吃掉下一句的字
+        emitted = "今日はいい天気ですね。"
+        assert textproc.strip_emitted_prefix("今日はいい天気ですね散歩に行こう", emitted) == "散歩に行こう"
+        assert textproc.strip_emitted_prefix("今日はいい天気ですね、散歩に行こう", emitted) == "散歩に行こう"
+        head, _ = textproc.pop_completed_prefix("今日はいい天気ですね散歩に行きましょうか。うん", emitted)
+        assert head == "散歩に行きましょうか。"
+
+    def test_strip_unrelated_keeps_text(self):
+        assert textproc.strip_emitted_prefix("全然違う話をしましょう", "今日はいい天気ですね。") == "全然違う話をしましょう"
+
+
 class TestI18n:
     """介面文字：每個 t("…") 都要有英文和日文，佔位符一致；ui.py 不能有漏包 t() 的中文。"""
 
@@ -769,8 +1107,29 @@ class TestChatMessages:
         rows = ["@foo-r2y②bar baz", "@qux （ www", "@quux （oa） 1"]
         assert textproc.chat_messages(rows) == ["@foo-r2y\tbar baz", "@qux\twww", "@quux\t1"]
 
-    def test_without_handles_unchanged(self):
-        assert textproc.chat_messages(["foo: bar", "baz: qux"]) == ["foo: bar", "baz: qux"]
+    def test_without_any_name_format_unchanged(self):
+        assert textproc.chat_messages(["foo bar", "baz qux"]) == ["foo bar", "baz qux"]
+
+    def test_colon_names_and_wrapped_line(self):
+        rows = ["foo_1: bar", "qux：long line", "continues here", "日本語名: こんにちは", "つづき"]
+        assert textproc.chat_messages(rows) == [
+            "foo_1\tbar", "qux\tlong line continues here", "日本語名\tこんにちはつづき"]
+
+    def test_colon_timestamp_prefix_and_badge_dropped(self):
+        rows = ["12:34 foo: bar", "12:35:01 ◆ baz: qux"]
+        assert textproc.chat_messages(rows) == ["foo\tbar", "baz\tqux"]
+
+    def test_colon_time_and_url_not_split(self):
+        # 續行裡的時間、網址不能被當成新的「名稱: 留言」
+        rows = ["foo: see", "12:34", "https://example.com/a", "at 3:00 ok", "bar: x"]
+        assert textproc.chat_messages(rows) == ["foo\tsee 12:34 https://example.com/a at 3:00 ok", "bar\tx"]
+
+    def test_colon_leading_continuation_and_empty_dropped(self):
+        assert textproc.chat_messages(["tail of old", "foo:", "bar: baz"]) == ["bar\tbaz"]
+
+    def test_at_handles_take_precedence_over_colon(self):
+        rows = ["@foo note: this", "bar: baz"]
+        assert textproc.chat_messages(rows) == ["@foo\tnote: this bar: baz"]
 
 
 class TestTranslateChatText:
@@ -925,3 +1284,60 @@ class TestSplitSentences:
         # 第二段 59 字＋「ね。」超過 max_len，但沒超過寬限，所以併回而不是單獨成段
         first, second = "あ" * 30 + "。", "い" * 58 + "。"
         assert textproc.split_sentences(first + second + "ね。") == [first, second + "ね。"]
+
+
+class TestSessionStatsAndRotate:
+    def test_screen_and_chat_record_session_stats(self, monkeypatch):
+        class Fake:
+            name = "gemini"
+            price_in = 1.0
+            price_out = 2.0
+            def chat(self, prompt, messages):
+                return "1. hi", 1000, 500
+
+        monkeypatch.setattr(config, "src_lang", {"code": "ja", "name": "日文"})
+        monkeypatch.setattr(config, "tgt_lang", {"code": "zh", "name": "繁體中文"})
+        for k, v in (("calls", 0), ("partial", 0), ("input", 0), ("output", 0), ("cost", 0.0)):
+            monkeypatch.setitem(config._session_stats, k, v)
+        b = Fake()
+        llm.translate_screen_text(b, "テスト")
+        llm.translate_chat_text(b, "@u\tこんにちは")
+        assert config._session_stats["calls"] == 2
+        assert config._session_stats["input"] == 2000
+        assert config._session_stats["output"] == 1000
+
+    def test_format_session_stats_unpriced_vs_free_tier(self, monkeypatch):
+        from types import SimpleNamespace
+        for k, v in (("calls", 3), ("partial", 0), ("input", 0), ("output", 0), ("cost", 0.0)):
+            monkeypatch.setitem(config._session_stats, k, v)
+        assert "未計價" in llm.format_session_stats(SimpleNamespace(name="ollama", price_in=0.0, price_out=0.0))
+        assert "未計價" in llm.format_session_stats(SimpleNamespace(name="openai", price_in=0.0, price_out=0.0))
+        assert "免費層" in llm.format_session_stats(SimpleNamespace(name="gemini", price_in=0.0, price_out=0.0))
+
+    def test_live_worker_rotate_keeps_new_emitted_prefix(self, monkeypatch):
+        import queue as q
+        from types import SimpleNamespace
+        from simulsub import app
+
+        sent = []
+        monkeypatch.setattr(app, "make_emitter", lambda *a, **kw: lambda src, merged=False: sent.append(src))
+        monkeypatch.setattr(app, "show_partial", lambda *a, **kw: None)
+        monkeypatch.setattr(app, "take_speech_start", lambda: 0.0)
+        monkeypatch.setattr(config, "MERGE_WAIT_SECONDS", 0.0)
+
+        events = q.Queue()
+        old_s1 = "今日はいい天気ですね。"
+        new_s1 = "明日は雨が降るそうです。"
+        for ev in [
+            ("interim", old_s1 + "あ"),
+            ("interim", old_s1 + "あ"),
+            ("rotate", ""),
+            ("interim", new_s1 + "い"),
+            ("interim", new_s1 + "い"),
+            ("stale_final", old_s1 + "ありがとう。"),
+            ("final", new_s1 + "いいえ。"),
+            None,
+        ]:
+            events.put(ev)
+        app.live_worker(SimpleNamespace(events=events), object())
+        assert sent == [old_s1, new_s1, "ありがとう。", "いいえ。"]

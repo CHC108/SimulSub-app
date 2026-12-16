@@ -94,6 +94,12 @@ class RoundLabel(tk.Canvas):
             self.tag_lower(self._shape)
 
 
+def _keep_final(has_final: bool, shown: str) -> bool:
+    """畫面上還有定稿時，太短的部分原文（另一個人「うん」「あっ」之類的插話）先不把定稿頂上去，
+    長到 PARTIAL_MIN_CHARS 才換；部分譯文、下一句定稿照常換。"""
+    return has_final and len(shown) < config.PARTIAL_MIN_CHARS
+
+
 class SubtitleWindow:
     OUTLINE = 3         # 描邊模式的描邊粗細；原文字小，用小一號的描邊，不然字會糊掉
     PAD = 12           # 文字左右各留的邊距，折行寬度 = 視窗寬 - PAD*2
@@ -108,7 +114,7 @@ class SubtitleWindow:
     WAKE_STEPS = 4
     IDLE_SECONDS = 8    # 預設幾秒沒有新字幕就淡出（太短的話講話中間停一下就會閃），設定視窗可改
 
-    def __init__(self, screen_translate=None, chat_translate=None):
+    def __init__(self, screen_translate=None, chat_translate=None, session_stats=None):
         self.root = tk.Tk()
         self.root.title(t("字幕"))
         self.screen_translate = screen_translate    # 給了才有「翻譯螢幕文字」
@@ -117,6 +123,7 @@ class SubtitleWindow:
         self.chat_translate = chat_translate        # 給了才有「翻譯聊天室」
         self._chat = None                           # 進行中時是 {"stop", "win", "text"}
         self._chat_results = queue.Queue()
+        self.session_stats = session_stats          # 回傳本場用量文字，給了選單列才有資訊列
         cfg = load_config()
         self.bg_color = cfg.get("subtitle_bg_color", "#000000")
         outline = self.OUTLINE if cfg.get("subtitle_bg") == "outline" else 0
@@ -168,18 +175,21 @@ class SubtitleWindow:
             self.root, text="", fg="white", bg=self.bg_color,
             font=(self.family, self.zh_size, "bold"), wraplength=width - self.PAD * 2, outline=outline
         )
-        # 上一句定稿：下一句開始顯示時移上來，字小一點、顏色淡一點，講話快也來得及看完
+        # 前幾句定稿：下一句開始顯示時移上來，字小一點、顏色淡一點，講話快也來得及看完；
+        # 多人對話時留 2~3 句才看得出誰在回誰
         self.show_source = cfg.get("subtitle_show_source", True)
-        self.show_prev = cfg.get("subtitle_show_prev", True)
-        self.prev_jp = RoundLabel(
-            self.root, text="", fg="#666666", bg=self.bg_color,
-            font=(self.family, self.jp_size - 2), wraplength=width - self.PAD * 2, outline=thin
-        )
-        self.prev_zh = RoundLabel(
-            self.root, text="", fg="#b0b0b0", bg=self.bg_color,
-            font=(self.family, self.zh_size - 4, "bold"), wraplength=width - self.PAD * 2, outline=outline
-        )
+        multi = cfg.get("multi_speaker", False)     # 多人模式：至少留 2 句，沒勾「上一句」也顯示
+        self.show_prev = cfg.get("subtitle_show_prev", True) or multi
+        lines = int(cfg.get("subtitle_history_lines", 1))
+        self.prev_slots = [     # (原文 label, 譯文 label)，由舊到新
+            (RoundLabel(self.root, text="", fg="#666666", bg=self.bg_color,
+                        font=(self.family, self.jp_size - 2), wraplength=width - self.PAD * 2, outline=thin),
+             RoundLabel(self.root, text="", fg="#b0b0b0", bg=self.bg_color,
+                        font=(self.family, self.zh_size - 4, "bold"), wraplength=width - self.PAD * 2, outline=outline))
+            for _ in range(min(3, max(2 if multi else 1, lines)))]
+        self._history = []          # 移上去的定稿 (原文, 譯文)，由舊到新，最多 len(prev_slots) 句
         self._cur_final = None      # 目前這組顯示的定稿 (原文, 譯文)，被新內容取代時移到上一句
+        self._partial_kept = False  # 太短的部分原文被擋下、定稿留著時，它的部分譯文也不能把定稿頂上去
         if self.show_source:
             self.jp_label.pack(pady=(12, 2))
         self.zh_label.pack(pady=(2, 4))
@@ -207,6 +217,8 @@ class SubtitleWindow:
         self.root.update_idletasks()
         self._float_above_fullscreen()
         self.locked = cfg.get("subtitle_locked", False)
+        self.visible = True
+        self._ns_state = None       # 隱藏前的 NSWindow (層級, 跨 Space 設定)，再顯示時套回
         self._apply_lock()
         self._hide_from_capture(cfg.get("subtitle_hide_capture", False))
         self.root.after(100, self._poll)
@@ -499,6 +511,33 @@ class SubtitleWindow:
         self._apply_lock()
         save_config({"subtitle_locked": self.locked})
 
+    def _toggle_pause(self):
+        if config.paused.is_set():
+            config.paused.clear()
+        else:
+            config.paused.set()
+
+    def _toggle_visible(self):
+        """隱藏用 withdraw；再顯示時 Tk 會重設 NSWindow 的層級與跨 Space 設定，要照隱藏前的套回去。"""
+        try:
+            import AppKit
+            wins = [w for w in AppKit.NSApplication.sharedApplication().windows() if w.title() == t("字幕")]
+        except ImportError:
+            wins = []
+        self.visible = not self.visible
+        if self.visible:
+            self.root.deiconify()
+            self._apply_lock()
+            if self._ns_state is not None:
+                level, behavior = self._ns_state
+                for w in wins:
+                    w.setLevel_(level)
+                    w.setCollectionBehavior_(behavior)
+        else:
+            if wins:
+                self._ns_state = (wins[0].level(), wins[0].collectionBehavior())
+            self.root.withdraw()
+
     def _font_key(self, event=None):
         """保險絲：部分鍵盤配置下 <Command-minus> 不會觸發，改看字元本身。"""
         if event is not None and event.char in ("-", "_"):
@@ -521,24 +560,28 @@ class SubtitleWindow:
         self.jp_label.config(font=(self.family, self.jp_size))
         self._jp_probe.config(font=(self.family, self.jp_size))
         self.zh_label.config(font=(self.family, self.zh_size, "bold"))
-        self.prev_jp.config(font=(self.family, self.jp_size - 2))
-        self.prev_zh.config(font=(self.family, self.zh_size - 4, "bold"))
+        for pj, pz in self.prev_slots:
+            pj.config(font=(self.family, self.jp_size - 2))
+            pz.config(font=(self.family, self.zh_size - 4, "bold"))
         self._fit_height()
 
     def _promote(self) -> bool:
         """目前的定稿要被新內容取代時，把它移到上一句，下面那組清空；有移才回 True。"""
         if self._cur_final is None or not self.show_prev:
             return False
-        source, translated = self._cur_final
+        self._history = (self._history + [self._cur_final])[-len(self.prev_slots):]
         self._cur_final = None
         top = self.jp_label if self.show_source else self.zh_label
-        if self.show_source:
-            self.prev_jp.config(text=source)
-            if not self.prev_jp.winfo_manager():
-                self.prev_jp.pack(before=top, pady=(8, 0))
-        self.prev_zh.config(text=translated, bg=self.bg_color if translated else self.root.cget("bg"))
-        if not self.prev_zh.winfo_manager():
-            self.prev_zh.pack(before=top, pady=(0, 2))
+        # 文字整組往上挪一格：最新的一句放最下面那組，由上往下照舊到新重新排
+        for pj, pz in self.prev_slots:
+            pj.pack_forget()
+            pz.pack_forget()
+        for (source, translated), (pj, pz) in zip(self._history, self.prev_slots[-len(self._history):]):
+            if self.show_source:
+                pj.config(text=source, fg="#666666")
+                pj.pack(before=top, pady=(8, 0))
+            pz.config(text=translated, fg="#b0b0b0", bg=self.bg_color if translated else self.root.cget("bg"))
+            pz.pack(before=top, pady=(0, 2))
         self.jp_label.config(text="")
         self.zh_label.config(text="", bg=self.root.cget("bg"))
         self._fade_prev()
@@ -548,8 +591,9 @@ class SubtitleWindow:
         """上一句從定稿的顏色漸漸退成淡色，不要一移上去就突然變暗。"""
         if self._prev_job is not None:
             self.root.after_cancel(self._prev_job)
+        pj, pz = self.prev_slots[-1]    # 只有剛移上去的那句要退色，更早的本來就是淡色
         pairs = [(lb, self.root.winfo_rgb(a), self.root.winfo_rgb(b))
-                 for lb, a, b in ((self.prev_jp, "#888888", "#666666"), (self.prev_zh, "white", "#b0b0b0"))]
+                 for lb, a, b in ((pj, "#888888", "#666666"), (pz, "white", "#b0b0b0"))]
 
         def step(i):
             k = (i + 1) / self.PREV_FADE_STEPS
@@ -618,15 +662,16 @@ class SubtitleWindow:
         wrap = max(200, w - self.PAD * 2)
         self.jp_label.config(wraplength=wrap)
         self.zh_label.config(wraplength=wrap)
-        self.prev_jp.config(wraplength=wrap)
-        self.prev_zh.config(wraplength=wrap)
+        for pj, pz in self.prev_slots:
+            pj.config(wraplength=wrap)
+            pz.config(wraplength=wrap)
         self.status_label.config(wraplength=wrap)
         self._fit_height()
 
     def _jp_extra(self) -> int:
         """譯文上方比一行原文多出來的高度（原文折行＋上一句）；都沒有時是 0。"""
         extra = 0
-        for lb in (self.prev_jp, self.prev_zh):
+        for lb in (x for slot in self.prev_slots for x in slot):
             if lb.winfo_manager():
                 pady = lb.pack_info()["pady"]
                 extra += lb.winfo_reqheight() + (sum(pady) if isinstance(pady, tuple) else 2 * pady)
@@ -677,7 +722,8 @@ class SubtitleWindow:
                 if partial is not None:
                     confirmed, tentative = partial
                     shown = confirmed + (tentative if config.SHOW_TENTATIVE else "")
-                    if shown:
+                    self._partial_kept = bool(shown) and _keep_final(self._cur_final is not None, shown)
+                    if shown and not self._partial_kept:
                         moved = self._promote()
                         self.jp_label.config(text=f"{shown}…", fg="#556677")
                         if moved:   # 換句的第一個部分結果才淡入，之後逐字長出來的不用
@@ -685,7 +731,7 @@ class SubtitleWindow:
                         self._wake()
                         self._fit_height()
                 ptrans = _drain_last(partial_trans_queue)
-                if ptrans is not None:
+                if ptrans is not None and not self._partial_kept:
                     moved = self._promote()
                     self.zh_label.config(text=f"{ptrans}…", fg="#aab0d0", bg=self.bg_color)
                     if moved:
@@ -696,6 +742,7 @@ class SubtitleWindow:
                 # 部分結果除了換句的第一個，都是逐漸長出來的，本來就讀起來連續，所以不淡入；
                 # 定稿會整句換掉，那才是會感覺到「硬切」的地方。
                 self._promote()
+                self._partial_kept = False
                 self._cur_final = (source, translated)
                 self.jp_label.config(text=source)
                 # 沒有譯文（單一假名不翻）時底色也拿掉，透明背景下才不會留一條色線
@@ -718,10 +765,12 @@ class SubtitleWindow:
             self.root.attributes("-alpha", self._alpha)
             if self._alpha == 0.0:      # 淡完就清掉舊字，喚醒時才不會連舊台詞一起閃出來
                 self._cur_final = None
+                self._history = []
                 self.jp_label.config(text="")
                 self.zh_label.config(text="", bg=self.root.cget("bg"))
-                self.prev_jp.pack_forget()
-                self.prev_zh.pack_forget()
+                for pj, pz in self.prev_slots:
+                    pj.pack_forget()
+                    pz.pack_forget()
                 self._fit_height()
         self.root.after(100, self._poll)
 
@@ -784,9 +833,14 @@ class SubtitleWindow:
         screen_entry = [(t("翻譯螢幕文字…"), self._translate_screen)] if self.screen_translate else []
         if self.chat_translate:
             screen_entry.append((t("翻譯聊天室…"), self._toggle_chat, lambda: self._chat is not None))
-        self._status_item = self._add_status_item(screen_entry + [
+        from .screen import KEY_P, KEY_H, KEY_L
+        info = [(self.session_stats(), None, self.session_stats), None] if self.session_stats else []
+        self._status_item = self._add_status_item(screen_entry + info + [
+            (t("暫停翻譯"), self._toggle_pause, config.paused.is_set, (KEY_P, "p")),
+            (t("隱藏字幕視窗"), self._toggle_visible, lambda: not self.visible, (KEY_H, "h")),
+            (t("鎖定字幕視窗"), self._toggle_lock, lambda: self.locked, (KEY_L, "l")),
+            None,
             (t("設定…"), on_settings), (t("打開字幕紀錄"), show_transcripts),
-            (t("鎖定字幕視窗"), self._toggle_lock, lambda: self.locked),
             None, (t("結束 SimulSub"), on_close)])
         if self.screen_translate:
             from .screen import register_hotkey
@@ -826,10 +880,19 @@ class SubtitleWindow:
         icon.setTemplate_(True)
         item.button().setImage_(icon)
         menu = AppKit.NSMenu.alloc().init()
-        checks = []     # 第三個元素是回傳勾選狀態的函式
+        from .screen import register_hotkey
+        checks = []     # 第三個元素是回傳勾選狀態的函式；第四個是全域快速鍵 (keycode, 選單顯示的字母)
+        titles = []     # 第二個元素是 None 的是唯讀資訊列，第三個元素回傳標題
         for i, entry in enumerate(entries):     # None 是分隔線
             if entry is None:
                 menu.addItem_(AppKit.NSMenuItem.separatorItem())
+                continue
+            if entry[1] is None:
+                # 不設 action：選單自動啟用的判斷也會把它當成不能點
+                mi = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(entry[0], None, "")
+                mi.setEnabled_(False)
+                menu.addItem_(mi)
+                titles.append((mi, entry[2]))
                 continue
             mi = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(entry[0], "fire:", "")
             mi.setTarget_(target)
@@ -837,6 +900,10 @@ class SubtitleWindow:
             menu.addItem_(mi)
             if len(entry) > 2:
                 checks.append((mi, entry[2]))
+            # 快速鍵跟點選單走同一個佇列，Carbon 回呼裡不直接碰 Tk
+            if len(entry) > 3 and register_hotkey(lambda i=i: pending.put(i), entry[3][0]):
+                mi.setKeyEquivalent_(entry[3][1])
+                mi.setKeyEquivalentModifierMask_(AppKit.NSEventModifierFlagControl | AppKit.NSEventModifierFlagOption)
         item.setMenu_(menu)
 
         def poll():
@@ -846,6 +913,8 @@ class SubtitleWindow:
                 pass
             for mi, state in checks:
                 mi.setState_(1 if state() else 0)
+            for mi, title in titles:
+                mi.setTitle_(title())
             self.root.after(100, poll)
         poll()
         return item, target     # 留著參考，不然會被回收、圖示消失

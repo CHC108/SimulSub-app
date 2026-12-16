@@ -8,7 +8,7 @@ from datetime import datetime
 
 from . import config
 from .i18n import t
-from .config import ROOT, CLAUDE_MODEL, DEFAULT_BACKEND, _recent, _stats, load_config
+from .config import ROOT, CLAUDE_MODEL, DEFAULT_BACKEND, _recent, _stats, _session_stats, load_config
 from .textproc import GLOSSARY, apply_glossary, to_target, parse_glossary_suggestions
 
 
@@ -140,14 +140,15 @@ class OllamaBackend(LLMBackend):
 
 class OpenAICompatBackend(LLMBackend):
     """任何 OpenAI 相容 API；網址、key、模型都由使用者填。
-    各家單價不同，費用統計記 0。"""
+    各家單價不同，預設記 0，config.json 的 price_in / price_out（每 MTok 美元）可自訂。"""
     name = "openai"
 
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(self, base_url: str, api_key: str, model: str, price_in: float = 0.0, price_out: float = 0.0):
         from openai import OpenAI
         # 本機服務常不需要 key，但 SDK 不收空字串
         self.client = OpenAI(api_key=api_key or "none", base_url=base_url, timeout=30.0, max_retries=1)
         self.model = model
+        self.price_in, self.price_out = float(price_in), float(price_out)
         # 思考型模型會把字數上限花在思考、譯文是空的，所以要求關掉；各家支援的值不同，
         # 被拒就依序退一階，最後不送。OpenAI 新模型不收 max_tokens，被拒就改用新名稱。
         self.reasoning = ["none", "minimal", None]
@@ -221,7 +222,8 @@ def create_backend() -> LLMBackend:
         if not base_url:
             print("錯誤：請在 .env 檔案中設定 OPENAI_COMPAT_BASE_URL")
             sys.exit(1)
-        return OpenAICompatBackend(base_url, os.getenv("OPENAI_COMPAT_API_KEY", ""), model)
+        return OpenAICompatBackend(base_url, os.getenv("OPENAI_COMPAT_API_KEY", ""), model,
+                                   cfg.get("price_in", 0), cfg.get("price_out", 0))
 
     print(f"錯誤：未知的 llm_backend「{name}」")
     sys.exit(1)
@@ -246,6 +248,88 @@ def suggest_glossary(backend: LLMBackend, pairs: list, glossary: dict, src: str,
     return parse_glossary_suggestions(text, glossary)
 
 
+SESSION_REVIEW_PROMPT = (
+    "你在幫即時字幕做場後檢查。使用者會給你{src}語音辨識結果與{tgt}譯文的配對、現有的詞彙表與內容背景。\n"
+    "依序輸出三個區塊，區塊標題照抄：\n"
+    "[詞彙]\n值得加進詞彙表的詞：人名、作品名、地名、專有名詞與術語，特別是同一個詞譯法前後不一致的。"
+    "每行「原文 => 譯文」，原文照配對裡的{src}寫法、取最短的核心形式，譯文寫成{tgt}；最多 20 條，現有詞彙表裡的不要重複。\n"
+    "[問題]\n疑似誤譯、漏翻或前後不一致的地方，每行一條、一句話講清楚，最多 5 條。\n"
+    "[背景]\n用{tgt}寫一兩句、50 字以內，補充下次翻譯同類內容前值得知道的話題與人物；現有內容背景已經有的不要重複。\n"
+    "某個區塊沒有內容就寫「無」。只輸出這三個區塊，不要其他說明。"
+)
+_REVIEW_SECTIONS = {"詞彙": "glossary", "問題": "issues", "背景": "context_summary"}
+REVIEW_MAX_ISSUES = 5
+_BULLET = r"^(?:[-*•]|\d+[.、)])\s*"
+
+
+def _parse_sections(text: str, sections: dict) -> dict:
+    """模型輸出的「[標題]」區塊，回傳 {鍵: [各行]}；標題也認【】、**、#、冒號的寫法。
+    第一個標題前的行、寫「無」的行都丟掉，缺的區塊是空清單。"""
+    parts = {v: [] for v in sections.values()}
+    current = None
+    names = "|".join(map(re.escape, sections))
+    for line in text.splitlines():
+        m = re.fullmatch(rf"\s*[\[【#*]*\s*({names})\s*[\]】*:：]*\s*", line)
+        if m:
+            current = sections[m.group(1)]
+        elif current and line.strip() and line.strip() not in ("無", "無。"):
+            parts[current].append(line.strip())
+    return parts
+
+
+def parse_session_review(text: str, glossary: dict) -> dict:
+    """場後審查的三個區塊；缺的區塊、寫「無」的區塊是空的，已在詞彙表的詞濾掉。"""
+    parts = _parse_sections(text, _REVIEW_SECTIONS)
+    issues = [re.sub(_BULLET, "", x).strip() for x in parts["issues"]]
+    return {"glossary": parse_glossary_suggestions("\n".join(parts["glossary"]), glossary),
+            "issues": [x for x in issues if x and x not in ("無", "無。")][:REVIEW_MAX_ISSUES],
+            "context_summary": " ".join(parts["context_summary"])}
+
+
+def review_session_logs(backend: LLMBackend, pairs: list, glossary: dict, context: str, src: str, tgt: str) -> dict:
+    """請目前的翻譯模型看最近的字幕紀錄：建議詞彙、疑似問題、可補進內容背景的摘要。"""
+    have = "\n".join(f"{k} => {v}" for k, v in glossary.items()) or "（空的）"
+    lines = "\n".join(f"{a} → {b}" for a, b in pairs)
+    text, _, _ = backend.chat(SESSION_REVIEW_PROMPT.format(src=src, tgt=tgt),
+                              [{"role": "user", "content": f"內容背景：{context or '（空的）'}\n\n"
+                                                           f"現有詞彙表：\n{have}\n\n配對：\n{lines}"}])
+    return parse_session_review(text or "", glossary)
+
+
+SCENE_FIELDS_PROMPT = (
+    "使用者會給你一段影片、直播或課程的標題，請幫即時字幕填三個設定欄位。依序輸出三個區塊，區塊標題照抄：\n"
+    "即使標題是{src}，[背景]和[語氣]也一律用{tgt}寫。\n"
+    "[背景]\n用{tgt}寫一句、30 字以內：主題、領域或講者是誰。只寫標題看得出或你確定知道的，不確定的不要編。\n"
+    "[語氣]\n用{tgt}寫 2~4 個以頓號分隔的特徵，只寫情緒傾向、個性與說話態度；"
+    "不要寫聲線、發音、語速，也不要寫口頭禪或語尾。\n"
+    "[提示]\n用{src}列出 6~12 個可能出現的專有名詞或術語，例如人名、作品名、專業用語，以頓號「、」分隔，不要寫成句子，也不要列一般常見的泛用詞。\n"
+    "某個區塊沒把握就寫「無」。只輸出這三個區塊，不要其他說明。"
+)
+_SCENE_SECTIONS = {"背景": "context", "語氣": "tone", "提示": "whisper_prompt"}
+
+
+def parse_scene_fields(text: str) -> dict:
+    """依標題建議的三欄；缺的、寫「無」的是空字串。辨識提示整理成頓號分隔、不重複的詞。"""
+    parts = _parse_sections(text, _SCENE_SECTIONS)
+    tone = [re.sub(_BULLET, "", x) for x in parts["tone"]]
+    terms = []
+    for line in parts["whisper_prompt"]:
+        for w in re.split(r"[、,，､;；]", re.sub(_BULLET, "", line)):
+            w = w.strip().strip("「」\"'。")
+            if w and w not in terms:
+                terms.append(w)
+    return {"context": " ".join(parts["context"]),
+            "tone": "、".join(x for x in tone if x),
+            "whisper_prompt": "、".join(terms)}
+
+
+def suggest_scene_fields(backend: LLMBackend, title: str, src: str, tgt: str) -> dict:
+    """請目前的翻譯模型依影片或課程標題建議內容背景、語氣描述、辨識提示。"""
+    text, _, _ = backend.chat(SCENE_FIELDS_PROMPT.format(src=src, tgt=tgt),
+                              [{"role": "user", "content": f"標題：{title}"}])
+    return parse_scene_fields(text or "")
+
+
 SCREEN_PROMPT = (
     "把使用者從畫面框選、經文字辨識讀出的{src}文字譯成{tgt}。文字可能是對話、招牌、選單或聊天訊息，"
     "辨識時可能斷行錯位或認錯字，依上下文判斷。只輸出譯文，保留原本的分行。"
@@ -254,7 +338,8 @@ SCREEN_PROMPT = (
 
 def translate_screen_text(backend: LLMBackend, text: str) -> str:
     prompt = SCREEN_PROMPT.format(src=config.src_lang["name"], tgt=config.tgt_lang["name"])
-    out, _, _ = backend.chat(prompt, [{"role": "user", "content": f"翻譯：\n{apply_glossary(text)}"}])
+    out, in_tokens, out_tokens = backend.chat(prompt, [{"role": "user", "content": f"翻譯：\n{apply_glossary(text)}"}])
+    _record_session(backend, in_tokens, out_tokens)
     return to_target(out)
 
 
@@ -269,7 +354,8 @@ def translate_chat_text(backend: LLMBackend, text: str, context: str = "") -> st
     names, msgs = zip(*(line.split("\t", 1) if "\t" in line else ("", line) for line in text.splitlines()))
     numbered = "\n".join(f"{i}. {m}" for i, m in enumerate(msgs, 1))
     prompt = build_bg_note(context, config._auto_context) + CHAT_PROMPT.format(tgt=config.tgt_lang["name"])
-    out, _, _ = backend.chat(prompt, [{"role": "user", "content": "翻譯：\n" + apply_glossary(numbered)}])
+    out, in_tokens, out_tokens = backend.chat(prompt, [{"role": "user", "content": "翻譯：\n" + apply_glossary(numbered)}])
+    _record_session(backend, in_tokens, out_tokens)
     shown = []
     for line in to_target(out).splitlines():
         m = re.match(r"\s*(\d+)\s*[.、:：)]\s*(.*)", line)
@@ -313,6 +399,9 @@ def _friendly_error(e: Exception) -> str:
 _prompt_cache: tuple[float | None, str] = (None, "")
 
 
+MULTI_SPEAKER_NOTE = "本場為多人對話，說話者會頻繁交替，請依每句語氣與人稱切換各自口吻，不要沿用前一句的語氣。"
+
+
 def build_system_prompt(bg_note: str, tone_note: str) -> str:
     global _prompt_cache
     template = DEFAULT_SYSTEM_PROMPT
@@ -326,7 +415,29 @@ def build_system_prompt(bg_note: str, tone_note: str) -> str:
             _prompt_cache = (mtime, template)
     src, tgt = config.src_lang["name"], config.tgt_lang["name"]
     spoken = "中文" if config.tgt_lang["code"] == "zh" else tgt
+    if config.MULTI_SPEAKER:     # 接在背景後面，本機的 system_prompt.txt 也吃得到
+        bg_note += MULTI_SPEAKER_NOTE
     return template.format(src=src, tgt=tgt, spoken=spoken, bg_note=bg_note, tone_note=tone_note)
+
+
+def _record_session(backend, in_tokens: int, out_tokens: int):
+    """累加進本場總用量（含主翻譯、螢幕文字、聊天室）。"""
+    with config._stats_lock:
+        _session_stats["calls"] += 1
+        _session_stats["input"] += in_tokens
+        _session_stats["output"] += out_tokens
+        _session_stats["cost"] += (in_tokens * backend.price_in + out_tokens * backend.price_out) / 1_000_000
+
+
+def format_session_stats(backend) -> str:
+    """本場累計的精簡統計，選單列和字幕紀錄共用。"""
+    with config._stats_lock:
+        calls, cost = _session_stats["calls"], _session_stats["cost"]
+    if backend.price_in == 0 and backend.price_out == 0:
+        if backend.name in ("ollama", "openai"):
+            return t("本場：{n} 次呼叫（未計價）").format(n=calls)
+        return t("本場：{n} 次呼叫（免費層）").format(n=calls)
+    return t("本場：{n} 次呼叫｜${cost}").format(n=calls, cost=f"{cost:.4f}")
 
 
 def translate(backend, source_text: str, context: str = "", history: list = None, tone: str = "") -> str:
@@ -351,6 +462,10 @@ def translate(backend, source_text: str, context: str = "", history: list = None
             _stats["calls"] += 1
             _stats["input"] += in_tokens
             _stats["output"] += out_tokens
+            _session_stats["calls"] += 1
+            _session_stats["input"] += in_tokens
+            _session_stats["output"] += out_tokens
+            _session_stats["cost"] += (in_tokens * backend.price_in + out_tokens * backend.price_out) / 1_000_000
             if _stats["since"] is None:
                 _stats["since"] = datetime.now()
             elapsed = (datetime.now() - _stats["since"]).total_seconds()

@@ -20,7 +20,7 @@ from dotenv import dotenv_values, load_dotenv, set_key, unset_key
 FROZEN = getattr(sys, "frozen", False)
 # app 分一般版（只有 Gemini Live）和完整版（多帶 Whisper）；原始碼執行一定有
 HAS_WHISPER = not FROZEN or importlib.util.find_spec("mlx_whisper") is not None
-VERSION = "0.1.4"                    # 發佈時改這裡；SimulSub.spec 也讀這個值
+VERSION = "0.1.5"                    # 發佈時改這裡；SimulSub.spec 也讀這個值
 UPDATE_REPO = "CHC108/SimulSub-app"  # 公開下載用的 repo，檢查更新看它最新的 Release
 if FROZEN:
     ROOT = os.path.expanduser("~/Library/Application Support/SimulSub")
@@ -70,7 +70,10 @@ transcript_header: str = ""
 transcript_start: float = 0.0   # 這場按開始的時刻，SRT 時間從這裡算
 srt_count: int = 0
 _stats: dict = {"calls": 0, "partial": 0, "input": 0, "output": 0, "since": None}
+# 整場累計，不像 _stats 每分鐘歸零；給選單列與字幕紀錄的本場統計用，同樣用 _stats_lock 保護
+_session_stats: dict = {"calls": 0, "partial": 0, "input": 0, "output": 0, "cost": 0.0}
 _stats_lock = threading.Lock()
+paused = threading.Event()     # 選單列「暫停翻譯」：設了就只顯示原文、不送翻譯請求
 
 # ── 設定 ──────────────────────────────────────────────
 SAMPLE_RATE = 48000
@@ -114,7 +117,32 @@ AUTO_CONTEXT_MAXLEN = 40     # 硬切。這段字會跟著每一次翻譯送出�
 # main() 用 config.json 的同名小寫 key 覆寫；新增可覆寫的參數加在這裡
 OVERRIDABLE = ("PARTIAL_TRANSLATE", "PARTIAL_INTERVAL", "PARTIAL_MIN_SECONDS", "PARTIAL_GROWTH",
                "SHOW_TENTATIVE", "FINAL_HOLD", "MIN_CHUNK_SECONDS", "MAX_CHUNK_SECONDS", "HISTORY_SIZE",
-               "AUTO_CONTEXT", "AUTO_CONTEXT_MINUTES", "AUTO_CONTEXT_MIN_LINES", "AUTO_CONTEXT_MAXLEN")
+               "AUTO_CONTEXT", "AUTO_CONTEXT_MINUTES", "AUTO_CONTEXT_MIN_LINES", "AUTO_CONTEXT_MAXLEN",
+               "MERGE_WAIT_SECONDS")
+
+
+# ── 多人模式 ──────────────────────────────────────────
+# 一鍵切成多人對話用的參數：接話合併等短一點，免得 A 的半句黏上 B 的插話；前文多帶幾句。
+# config.json 手動寫了同名 key 就以手動的為準。
+MULTI_SPEAKER = False
+MULTI_SPEAKER_MERGE_WAIT = 1.5
+MULTI_SPEAKER_HISTORY = 5
+
+
+def apply_multi_speaker(cfg: dict):
+    global MULTI_SPEAKER, MERGE_WAIT_SECONDS, HISTORY_SIZE
+    MULTI_SPEAKER = bool(cfg.get("multi_speaker"))
+    if MULTI_SPEAKER:
+        if "merge_wait_seconds" not in cfg:
+            MERGE_WAIT_SECONDS = MULTI_SPEAKER_MERGE_WAIT
+        if "history_size" not in cfg:
+            HISTORY_SIZE = max(HISTORY_SIZE, MULTI_SPEAKER_HISTORY)
+
+
+def apply_overrides(cfg: dict):
+    """config.json 裡同名小寫的 key 覆寫 OVERRIDABLE 的預設值。"""
+    for k in OVERRIDABLE:
+        globals()[k] = cfg.get(k.lower(), globals()[k])
 
 # ── 合併沒說完的定稿 ────────────────────────────────────
 # VAD 在靜音處切段，但日文的思考停頓常落在句子中間：實測 2070 句定稿裡

@@ -12,14 +12,48 @@ from . import config, i18n, updater
 from .asr import audio_apps, _sck_display, apple_speech_available
 from .config import ROOT, LANGUAGE_OPTIONS, load_config, save_config
 from .i18n import t
-from .llm import AnthropicBackend, GeminiBackend, OllamaBackend, OpenAICompatBackend, suggest_glossary
+from .llm import (AnthropicBackend, GeminiBackend, OllamaBackend, OpenAICompatBackend, suggest_glossary,
+                  review_session_logs, suggest_scene_fields)
 from .textproc import glossary_names, glossary_path, log_pairs
 from .ui_dialogs import (
     OTHER_MODEL, SUBTITLE_FONTS,
     _alert, _apply_appearance, _ask_text, _onboarding, _default_model, _glossary_editor,
     _hint, _missing_keys, _model_choices, _newer_release, _number, _popup,
-    _preflight,
+    _preflight, _review_dialog,
 )
+
+
+def _recent_log_pairs(src: str, tgt: str, limit: int = 100) -> list[tuple[str, str]]:
+    """最近的字幕紀錄（log）取新到舊、不重複的 limit 句。"""
+    import glob
+    pairs, seen = [], set()
+    for f in sorted(glob.glob(os.path.join(ROOT, "log_*.txt")), reverse=True):
+        with open(f, encoding="utf-8") as fh:
+            for a, b in log_pairs(fh.read(), f"{src}_{tgt}"):
+                if len(a) >= 3 and a not in seen and len(pairs) < limit:
+                    seen.add(a)
+                    pairs.append((a, b))
+    return pairs
+
+
+def _backend_for(llm: str, model: str):
+    """依設定視窗目前選的後端與模型建立翻譯後端，給整批分析用（逾時放寬）。"""
+    model = "" if model == OTHER_MODEL else model
+    if llm == "anthropic":
+        if not os.getenv("ANTHROPIC_API_KEY"):
+            raise RuntimeError(t("請先在「API key」分頁填好 Anthropic 的 key。"))
+        backend = AnthropicBackend(os.getenv("ANTHROPIC_API_KEY"), model or config.CLAUDE_MODEL)
+    elif llm == "gemini":
+        if not os.getenv("GEMINI_API_KEY"):
+            raise RuntimeError(t("請先在「API key」分頁填好 Gemini 的 key。"))
+        backend = GeminiBackend(os.getenv("GEMINI_API_KEY"), model)
+    elif llm == "ollama":
+        backend = OllamaBackend(model or _default_model("ollama"))
+    else:
+        backend = OpenAICompatBackend(os.getenv("OPENAI_COMPAT_BASE_URL", ""),
+                                      os.getenv("OPENAI_COMPAT_API_KEY", ""), model)
+    backend.client = backend.client.with_options(timeout=60.0)    # 翻譯用的逾時是給單句的
+    return backend
 
 
 def _startup_dialog() -> tuple[dict, dict, str, str, str] | None:
@@ -41,7 +75,6 @@ def _settings_window():
     root.withdraw()     # 排好位置才顯示，不然會先在左上角閃一下
     root.title("SimulSub")
     root.resizable(False, False)
-    root.attributes("-topmost", True)
 
     outer = ttk.Frame(root, padding=(4, 14, 4, 20))
     outer.pack(fill="both", expand=True)
@@ -102,17 +135,22 @@ def _settings_window():
             _hint(main, hint).grid(row=row + 1, column=1, sticky="w", pady=(2, 0))
         entries[key] = e
 
-    ttk.Separator(main).grid(row=11, column=0, columnspan=2, sticky="we", pady=14)
-    label(main, t("外觀："), 12, top=3)
+    label(main, t("多人模式："), 11, top=11)
+    multi_var = tk.BooleanVar(value=cfg.get("multi_speaker", False))
+    ttk.Checkbutton(main, text=t("對話留多句、縮短接話合併"), variable=multi_var).grid(
+        row=11, column=1, sticky="w", pady=(10, 0))
+
+    ttk.Separator(main).grid(row=12, column=0, columnspan=2, sticky="we", pady=14)
+    label(main, t("外觀："), 13, top=3)
     look_var = tk.StringVar(value=cfg.get("ui_appearance", "system"))
     _popup(main, [("system", t("跟隨系統")), ("light", t("淺色")), ("dark", t("深色"))], look_var, width=16).grid(
-        row=12, column=1, sticky="w")
+        row=13, column=1, sticky="w")
     look_var.trace_add("write", lambda *_: _apply_appearance(look_var.get()))
     _apply_appearance(look_var.get())
-    label(main, t("介面語言："), 13, top=11)
+    label(main, t("介面語言："), 14, top=11)
     lang_var = tk.StringVar(value=cfg.get("ui_language", "system"))
     _popup(main, [("system", t("跟隨系統")), ("zh", "繁體中文"), ("en", "English"), ("ja", "日本語")],
-           lang_var, width=16).grid(row=13, column=1, sticky="w", pady=(8, 0))
+           lang_var, width=16).grid(row=14, column=1, sticky="w", pady=(8, 0))
 
     def relaunch():
         save_config({"ui_language": lang_var.get()})
@@ -133,6 +171,7 @@ def _settings_window():
         "llm_model": cfg.get("llm_model") or _default_model(cfg.get("llm_backend") or config.DEFAULT_BACKEND),
         "partial_translate": cfg.get("partial_translate", config.PARTIAL_TRANSLATE),
         "subtitle_fade": cfg.get("subtitle_fade", True),
+        "subtitle_history_lines": min(3, max(1, int(cfg.get("subtitle_history_lines", 1)))),
         "subtitle_fade_seconds": cfg.get("subtitle_fade_seconds", SubtitleWindow.IDLE_SECONDS),
         "subtitle_bg": "outline" if cfg.get("subtitle_bg") == "outline" else "transparent",   # 舊的「不透明」已拿掉
         "subtitle_bg_color": cfg.get("subtitle_bg_color", "#000000"),
@@ -300,33 +339,11 @@ def _settings_window():
         return next(o["name"] for o in LANGUAGE_OPTIONS[side] if o["code"] == code)
 
     def suggest_from_logs(data, llm, model, src, tgt):
-        """最近的字幕紀錄（log）取新到舊、不重複的 100 句，交給目前選的翻譯模型。"""
-        import glob
-        pairs, seen = [], set()
-        for f in sorted(glob.glob(os.path.join(ROOT, "log_*.txt")), reverse=True):
-            with open(f, encoding="utf-8") as fh:
-                for a, b in log_pairs(fh.read(), f"{src}_{tgt}"):
-                    if len(a) >= 3 and a not in seen and len(pairs) < 100:
-                        seen.add(a)
-                        pairs.append((a, b))
+        """最近的字幕紀錄交給目前選的翻譯模型；沒有紀錄回 None。"""
+        pairs = _recent_log_pairs(src, tgt)
         if not pairs:
             return None
-        model = "" if model == OTHER_MODEL else model
-        if llm == "anthropic":
-            if not os.getenv("ANTHROPIC_API_KEY"):
-                raise RuntimeError(t("請先在「API key」分頁填好 Anthropic 的 key。"))
-            backend = AnthropicBackend(os.getenv("ANTHROPIC_API_KEY"), model or config.CLAUDE_MODEL)
-        elif llm == "gemini":
-            if not os.getenv("GEMINI_API_KEY"):
-                raise RuntimeError(t("請先在「API key」分頁填好 Gemini 的 key。"))
-            backend = GeminiBackend(os.getenv("GEMINI_API_KEY"), model)
-        elif llm == "ollama":
-            backend = OllamaBackend(model or _default_model("ollama"))
-        else:
-            backend = OpenAICompatBackend(os.getenv("OPENAI_COMPAT_BASE_URL", ""),
-                                          os.getenv("OPENAI_COMPAT_API_KEY", ""), model)
-        backend.client = backend.client.with_options(timeout=60.0)    # 翻譯用的逾時是給單句的
-        return suggest_glossary(backend, pairs, data, lang_name("src", src), lang_name("tgt", tgt))
+        return suggest_glossary(_backend_for(llm, model), pairs, data, lang_name("src", src), lang_name("tgt", tgt))
 
     def suggest_job(data):    # Tk 變數只在主執行緒讀
         return functools.partial(suggest_from_logs, data, llm_var.get(), model_var.get(), src_var.get(), tgt_var.get())
@@ -352,6 +369,61 @@ def _settings_window():
 
     ttk.Button(gloss_row, text=t("編輯…"), width=5, command=open_glossary).pack(side="left", padx=(8, 0))
     ttk.Button(gloss_row, text=t("新增…"), width=5, command=new_glossary).pack(side="left", padx=(6, 0))
+
+    def load_glossary_data(path):
+        if not os.path.exists(path):
+            return {}
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+
+    def add_to_glossary(path, picked):
+        data = load_glossary_data(path)
+        data.update(picked)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+
+    def append_context(summary):
+        entry = entries["last_context"]
+        current = entry.get().strip()
+        entry.delete(0, "end")
+        entry.insert(0, f"{current} {summary}" if current else summary)
+
+    def review_logs():
+        # Tk 變數只在主執行緒讀；呼叫模型在背景跑，不卡住設定視窗
+        path, src, tgt = path_of(gloss_var.get()), src_var.get(), tgt_var.get()
+        llm, model, context = llm_var.get(), model_var.get(), entries["last_context"].get().strip()
+        data = load_glossary_data(path)
+        box = {}
+
+        def work():
+            try:
+                pairs = _recent_log_pairs(src, tgt)
+                box["result"] = review_session_logs(_backend_for(llm, model), pairs, data, context,
+                                                    lang_name("src", src), lang_name("tgt", tgt)) if pairs else None
+            except Exception as e:
+                box["error"] = e
+        review_btn.state(["disabled"])
+        review_btn.configure(text=t("審查中…"))
+        threading.Thread(target=work, daemon=True).start()
+
+        def done():
+            if not box:
+                root.after(200, done)
+                return
+            review_btn.state(["!disabled"])
+            review_btn.configure(text=t("審查最近紀錄…"))
+            r = box.get("result")
+            if "error" in box:
+                _alert(root, t("審查最近紀錄"), t("沒辦法完成審查"), str(box["error"])[:300], t("好"))
+            elif r is None:
+                _alert(root, t("審查最近紀錄"), t("還沒有字幕紀錄"), t("先用這個語言翻譯一段，再回來審查。"), t("好"))
+            elif not (r["glossary"] or r["issues"] or r["context_summary"]):
+                _alert(root, t("審查最近紀錄"), t("沒有發現要處理的地方"), t("最近的字幕裡沒找到要加的詞或疑似問題。"), t("好"))
+            else:
+                _review_dialog(root, r, lambda picked: add_to_glossary(path, picked), append_context)
+        done()
+    review_btn = ttk.Button(gloss_row, text=t("審查最近紀錄…"), command=review_logs)
+    review_btn.pack(side="left", padx=(6, 0))
     pair_label = _hint(adv, "")
     pair_label.grid(row=10, column=1, sticky="w", pady=(2, 0))
 
@@ -374,7 +446,8 @@ def _settings_window():
     def scene_fields():
         return {"src_code": src_var.get(), "tgt_code": tgt_var.get(),
                 "context": entries["last_context"].get().strip(), "tone": entries["last_tone"].get().strip(),
-                "whisper_prompt": entries["last_whisper_prompt"].get().strip(), "glossary": gloss_var.get()}
+                "whisper_prompt": entries["last_whisper_prompt"].get().strip(), "glossary": gloss_var.get(),
+                "multi_speaker": multi_var.get()}
 
     def reload_scenes(select):
         scene_popup.set_choices([("", t("無（自訂）"))] + [(n, n) for n in sorted(scenes)])
@@ -391,6 +464,7 @@ def _settings_window():
         for key, field in (("last_context", "context"), ("last_tone", "tone"), ("last_whisper_prompt", "whisper_prompt")):
             entries[key].delete(0, "end")
             entries[key].insert(0, s.get(field, ""))
+        multi_var.set(s.get("multi_speaker", False))
         reload_glossaries(s.get("glossary", ""))
 
     def ask_scene_name(title):
@@ -401,7 +475,7 @@ def _settings_window():
             _alert(root, title, t("已經有同名的場景"), t("請換一個名稱。"), t("好"))
 
     def save_scene():
-        name = ask_scene_name(t("另存場景"))
+        name = ask_scene_name(t("新增場景"))
         if not name:
             return
         scenes[name] = scene_fields()
@@ -422,11 +496,47 @@ def _settings_window():
             save_config({"scenes": scenes})
             reload_scenes("")
 
-    ttk.Button(scene_row, text=t("另存…"), width=-4, command=save_scene).pack(side="left", padx=(8, 0))
+    ttk.Button(scene_row, text=t("新增…"), width=-4, command=save_scene).pack(side="left", padx=(8, 0))
     rename_scene_btn = ttk.Button(scene_row, text=t("改名…"), width=-4, command=rename_scene)
     rename_scene_btn.pack(side="left", padx=(6, 0))
     delete_scene_btn = ttk.Button(scene_row, text=t("刪除"), width=-4, command=delete_scene)
     delete_scene_btn.pack(side="left", padx=(6, 0))
+
+    def fill_from_title():
+        title = _ask_text(root, t("依標題填寫"), t("影片或課程標題："))
+        if not title:
+            return
+        # Tk 變數只在主執行緒讀；呼叫模型在背景跑，不卡住設定視窗
+        llm, model, src, tgt = llm_var.get(), model_var.get(), src_var.get(), tgt_var.get()
+        box = {}
+
+        def work():
+            try:
+                box["result"] = suggest_scene_fields(_backend_for(llm, model), title,
+                                                     lang_name("src", src), lang_name("tgt", tgt))
+            except Exception as e:
+                box["error"] = e
+        fill_btn.state(["disabled"])
+        fill_btn.configure(text=t("分析中…"))
+        threading.Thread(target=work, daemon=True).start()
+
+        def done():
+            if not box:
+                root.after(200, done)
+                return
+            fill_btn.state(["!disabled"])
+            fill_btn.configure(text=t("依標題填寫…"))
+            if "error" in box:
+                _alert(root, t("依標題填寫"), t("沒辦法取得建議"), str(box["error"])[:300], t("好"))
+                return
+            for key, field in (("last_context", "context"), ("last_tone", "tone"),
+                               ("last_whisper_prompt", "whisper_prompt")):
+                if box["result"][field]:    # 模型沒把握的欄位保留原本的內容
+                    entries[key].delete(0, "end")
+                    entries[key].insert(0, box["result"][field])
+        done()
+    fill_btn = ttk.Button(scene_row, text=t("依標題填寫…"), width=-4, command=fill_from_title)
+    fill_btn.pack(side="left", padx=(12, 0))
     reload_scenes(scene_var.get())
     apply_scene()   # 只為了設改名、刪除鈕狀態；欄位本來就是上次按開始時存的內容
     scene_var.trace_add("write", apply_scene)
@@ -447,7 +557,18 @@ def _settings_window():
     label(sub, t("原文："), 2, top=13)
     ttk.Checkbutton(sub, text=t("顯示"), variable=source_var).grid(row=2, column=1, sticky="w", pady=(10, 0))
     label(sub, t("上一句："), 3, top=13)
-    ttk.Checkbutton(sub, text=t("顯示"), variable=prev_var).grid(row=3, column=1, sticky="w", pady=(10, 0))
+    prev_row = ttk.Frame(sub)
+    prev_row.grid(row=3, column=1, sticky="w", pady=(10, 0))
+    ttk.Checkbutton(prev_row, text=t("顯示"), variable=prev_var).pack(side="left")
+    # 多人對話時多留幾句，才看得出誰在回誰
+    lines_var = tk.StringVar(value=str(adv_initial["subtitle_history_lines"]))
+    lines_popup = _popup(prev_row, [(str(n), t("{n} 句").format(n=n)) for n in (1, 2, 3)], lines_var, width=5)
+    lines_popup.pack(side="left", padx=(8, 0))
+    def sync_lines(*_):
+        lines_popup.state(["!disabled"] if (prev_var.get() or multi_var.get()) else ["disabled"])
+    prev_var.trace_add("write", sync_lines)
+    multi_var.trace_add("write", sync_lines)
+    sync_lines()
     label(sub, t("字級："), 4, top=13)
     _popup(sub, size_choices, size_var).grid(row=4, column=1, sticky="w", pady=(10, 0))
     # 只列這台 Mac 有裝的；中日文都要有字形，所以挑 CJK 字型
@@ -599,6 +720,7 @@ def _settings_window():
                    "ui_appearance": look_var.get(),
                    "subtitle_show_source": source_var.get(),
                    "subtitle_show_prev": prev_var.get(),
+                   "subtitle_history_lines": int(lines_var.get()),
                    "subtitle_font": font_var.get(),
                    "subtitle_locked": lock_var.get(),
                    "subtitle_hide_capture": capture_var.get(),
@@ -618,7 +740,7 @@ def _settings_window():
                      "last_context": result["context"],
                      "last_tone": result["tone"],
                      "last_whisper_prompt": result["whisper_prompt"],
-                     "last_scene": scene_var.get(), "scenes": scenes,
+                     "last_scene": scene_var.get(), "scenes": scenes, "multi_speaker": multi_var.get(),
                      **{k: v for k, v in adv_now.items() if v != adv_initial.get(k)}})
         root.destroy()
 
@@ -699,6 +821,23 @@ def _settings_window():
 
     root.bind("<Return>", lambda e: on_start())
     root.bind("<Escape>", lambda e: on_cancel())
+
+    def _ime_cmd_edit(event):
+        """注音／日文輸入法下按 ⌘V/⌘C/⌘X/⌘A，Tk 收到的 keysym 不是 v/c/x/a，
+        導致 <<Paste>> 等虛擬事件不觸發；改看實體鍵位補送一次。"""
+        if not isinstance(event.widget, (tk.Entry, ttk.Entry, tk.Text)):
+            return
+        if event.keysym.lower() in ("a", "c", "v", "x"):
+            return
+        try:
+            import Quartz
+        except ImportError:
+            return
+        for code, virtual in ((9, "<<Paste>>"), (8, "<<Copy>>"), (7, "<<Cut>>"), (0, "<<SelectAll>>")):
+            if Quartz.CGEventSourceKeyState(Quartz.kCGEventSourceStateCombinedSessionState, code):
+                event.widget.event_generate(virtual)
+                return "break"
+    root.bind_all("<Command-KeyPress>", _ime_cmd_edit)
     if _missing_keys(adv_initial["asr_backend"], adv_initial["llm_backend"]):
         tabs.select(keys)   # 第一次用還沒填 key，直接從 API key 分頁開始
 
@@ -723,6 +862,12 @@ def _settings_window():
     w, h = root.winfo_reqwidth(), root.winfo_reqheight()
     root.geometry(f"+{(root.winfo_screenwidth() - w) // 2}+{(root.winfo_screenheight() - h) // 3}")
     root.deiconify()
+    # 從終端機啟動或剛關掉其他視窗時，讓 macOS 把輸入法焦點（NSTextInputClient）交給設定視窗
+    try:
+        import AppKit
+        AppKit.NSApp.activateIgnoringOtherApps_(True)
+    except ImportError:
+        pass
     if tabs.select() == str(keys):
         next(iter(key_entries.values())).focus_set()
     else:

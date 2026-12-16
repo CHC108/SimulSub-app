@@ -25,11 +25,9 @@ def recognize_text(path: str, src: str) -> str:
     return "\n".join(r.topCandidates_(1)[0].string() for r in (req.results() or []))
 
 
-def recognize_rows(path: str, src: str) -> list[str]:
+def _rows_from_handler(handler, src: str) -> list[str]:
     """由上到下的每一列文字；同一列被拆開的片段接回一行。"""
     import Vision
-    from Foundation import NSURL
-    handler = Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(path), {})
     req = Vision.VNRecognizeTextRequest.alloc().init()
     req.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
     if src in _OCR_LANGS:
@@ -54,8 +52,30 @@ def recognize_rows(path: str, src: str) -> list[str]:
     return [" ".join(t for _, t in sorted(parts)) for _, _, parts in rows]
 
 
+def recognize_rows(path: str, src: str) -> list[str]:
+    import Vision
+    from Foundation import NSURL
+    return _rows_from_handler(
+        Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(path), {}), src)
+
+
+def _grab_image(rect: tuple[int, int, int, int]):
+    """直接在記憶體拍下畫面範圍；拿不到回 None。"""
+    try:
+        import Quartz
+        return Quartz.CGWindowListCreateImage(Quartz.CGRectMake(*rect), Quartz.kCGWindowListOptionOnScreenOnly,
+                                              Quartz.kCGNullWindowID, Quartz.kCGWindowImageDefault)
+    except (ImportError, AttributeError):
+        return None
+
+
 def capture_region(rect: tuple[int, int, int, int], src: str) -> list[str]:
-    """不出聲地拍下螢幕上的 (x, y, 寬, 高)，回傳 recognize_rows 的結果。"""
+    """不出聲地拍下螢幕上的 (x, y, 寬, 高)，回傳 recognize_rows 的結果。
+    聊天室每秒拍一次，優先在記憶體拍，省掉 screencapture 子行程和暫存檔；拍不到才退回 screencapture。"""
+    img = _grab_image(rect)
+    if img is not None:
+        import Vision
+        return _rows_from_handler(Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, {}), src)
     fd, path = tempfile.mkstemp(suffix=".png")
     os.close(fd)
     try:
@@ -81,10 +101,14 @@ def pick_screen_text(src: str) -> str | None:
 
 
 # ── 全域快速鍵：Carbon 的 RegisterEventHotKey，不需要「輔助使用」權限 ──
-KEY_T, CONTROL, OPTION = 17, 0x1000, 0x0800     # ⌃⌥T
+KEY_T, KEY_P, KEY_L, KEY_H = 17, 35, 37, 4     # 翻譯螢幕文字、暫停翻譯、鎖定、隱藏
+CONTROL, OPTION = 0x1000, 0x0800
 
 _carbon = None
 _keep = []      # 回呼與 hotkey 參考要一直留著，被回收就會當掉或失效
+_callbacks: dict[int, callable] = {}    # hotkey id → callback，事件處理器只裝一次，靠 id 分派
+_next_id = 1
+_SIGNATURE = int.from_bytes(b"SmSb", "big")
 
 
 class _EventTypeSpec(ctypes.Structure):
@@ -95,24 +119,50 @@ class _HotKeyID(ctypes.Structure):
     _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
 
 
+def _dispatch(hotkey_id: int):
+    cb = _callbacks.get(hotkey_id)
+    if cb:
+        cb()
+
+
+def _on_event(_call, event, _data):
+    hk = _HotKeyID()
+    status = _carbon.GetEventParameter(event, int.from_bytes(b"----", "big"),      # kEventParamDirectObject
+                                       int.from_bytes(b"hkid", "big"),             # typeEventHotKeyID
+                                       None, ctypes.sizeof(hk), None, ctypes.byref(hk))
+    if status == 0 and hk.signature == _SIGNATURE:
+        _dispatch(hk.id)
+    return 0
+
+
+def _install_handler() -> bool:
+    global _carbon
+    _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+    _carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
+    _carbon.GetEventParameter.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                          ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p]
+    handler = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(_on_event)
+    spec = _EventTypeSpec(int.from_bytes(b"keyb", "big"), 5)     # kEventHotKeyPressed
+    if _carbon.InstallEventHandler(ctypes.c_void_p(_carbon.GetApplicationEventTarget()), handler,
+                                   1, ctypes.byref(spec), None, None) != 0:
+        _carbon = None
+        return False
+    _keep.append(handler)
+    return True
+
+
 def register_hotkey(callback, key: int = KEY_T, modifiers: int = CONTROL | OPTION) -> bool:
     """按下快速鍵時在主執行緒呼叫 callback()；註冊失敗回 False。"""
-    global _carbon
-    if _carbon is None:
-        _carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
-        _carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
-    handler_type = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
-
-    def on_event(_call, _event, _data):
-        callback()
-        return 0
-    handler = handler_type(on_event)
-    target = ctypes.c_void_p(_carbon.GetApplicationEventTarget())
-    spec = _EventTypeSpec(int.from_bytes(b"keyb", "big"), 5)     # kEventHotKeyPressed
-    if _carbon.InstallEventHandler(target, handler, 1, ctypes.byref(spec), None, None) != 0:
+    global _next_id
+    if _carbon is None and not _install_handler():
         return False
+    hotkey_id, _next_id = _next_id, _next_id + 1
+    _callbacks[hotkey_id] = callback
     ref = ctypes.c_void_p()
-    status = _carbon.RegisterEventHotKey(key, modifiers, _HotKeyID(int.from_bytes(b"SmSb", "big"), 1),
-                                         target, 0, ctypes.byref(ref))
-    _keep.extend([handler, ref])
-    return status == 0
+    status = _carbon.RegisterEventHotKey(key, modifiers, _HotKeyID(_SIGNATURE, hotkey_id),
+                                         ctypes.c_void_p(_carbon.GetApplicationEventTarget()), 0, ctypes.byref(ref))
+    if status != 0:
+        del _callbacks[hotkey_id]
+        return False
+    _keep.append(ref)
+    return True

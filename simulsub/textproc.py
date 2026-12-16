@@ -304,6 +304,57 @@ def split_sentences(text: str, max_len: int = 60, min_len: int = 20) -> list[str
     return [c.strip() for c in chunks]
 
 
+_LEAD = "。、？！?! "
+
+
+def _emitted_cut(text: str, emitted: str) -> int | None:
+    """emitted（已提前送翻的前段）在 text 裡結束的位置；Live 定稿常改掉前面一兩個字，
+    所以不完全相同時對齊前段最後對得上的字，對上的不到七成五或結尾差超過兩字回 None。"""
+    if not emitted or text.startswith(emitted):
+        return len(emitted)
+    ops = [op for op in difflib.SequenceMatcher(None, emitted, text[:len(emitted) + 3], autojunk=False)
+           .get_opcodes() if op[1] < op[2]]     # 純插入是 text 多出來的字，不算前段
+    equal = [op for op in ops if op[0] == "equal"]
+    if not equal or sum(i2 - i1 for _, i1, i2, _, _ in equal) < 0.75 * len(emitted):
+        return None
+    if len(emitted) - equal[-1][2] > 2:
+        return None
+    tag, i1, i2, j1, j2 = ops[-1]
+    if tag == "equal":
+        return j2
+    if tag == "delete":
+        return j1
+    # replace：比對範圍多取了 3 字，換掉的部分常含下一句開頭；只吃掉對應位置上的標點，
+    # 前段句尾被拿掉時才不會把下一句的字一起切掉
+    n = 0
+    while n < min(i2 - i1, j2 - j1) and text[j1 + n] in _LEAD:
+        n += 1
+    return j1 + n
+
+
+def strip_emitted_prefix(text: str, emitted_prefix: str) -> str:
+    """扣掉已提前送翻的前段，免得同一句翻兩次；對不上就整段保留。"""
+    cut = _emitted_cut(text, emitted_prefix)
+    return text if cut is None else text[cut:].lstrip(_LEAD)
+
+
+def pop_completed_prefix(confirmed: str, emitted_prefix: str, min_len: int = 8) -> tuple[str, str]:
+    """Live 多人連續講話時遲遲不給定稿：已確認的暫時結果裡，句尾標點後面已經有下一句的字，
+    就把那之前還沒送過的句子切出來提前送翻。回傳 (要送的句子, 新的已送前段)，不切時句子是空字串。
+    已送前段一律取 confirmed 的原字串，下次比對才對得上。"""
+    cut = _emitted_cut(confirmed, emitted_prefix)
+    if cut is None:     # 前段被 Live 改得認不出來，等定稿再說
+        return "", emitted_prefix
+    rest = confirmed[cut:]
+    ends = [i for i, ch in enumerate(rest) if ch in "。？！?!" and rest[i + 1:].strip(_LEAD)]
+    if not ends:
+        return "", emitted_prefix
+    head = rest[:ends[-1] + 1]
+    if len(head.strip(_LEAD)) < min_len:
+        return "", emitted_prefix
+    return head.lstrip(_LEAD).strip(), confirmed[:cut] + head
+
+
 def common_prefix(a: str, b: str) -> str:
     """兩次辨識結果的最長共同前綴 —— 也就是「兩次都這麼認為」的部分。
 
@@ -352,24 +403,46 @@ def _same_chat_line(a: str, b: str) -> bool:
     return a == b or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
+def _at_name(row: str) -> tuple[str, str] | None:
+    """「@名稱 留言」（YouTube 的帳號代碼），前面的頭像字樣丟掉；不是名稱列回 None。"""
+    at = row.find("@")
+    if at < 0 or len(row[:at].replace(" ", "")) > 3:
+        return None
+    # 名稱到空白為止；緊接在名稱後的會員徽章常被認成②、（ 之類的符號，也當分界
+    end = at + 1
+    while end < len(row) and not row[end].isspace() and unicodedata.category(row[end]) not in ("So", "No", "Ps"):
+        end += 1
+    rest = row[end + 1:] if end < len(row) and unicodedata.category(row[end]) in ("So", "No") else row[end:]
+    text = re.sub(r"^[(\[]\w{0,3}[)\]]?", "", unicodedata.normalize("NFKC", rest).strip())
+    return unicodedata.normalize("NFKC", row[at:end]), text.strip()
+
+
+def _colon_name(row: str) -> tuple[str, str] | None:
+    """「名稱: 留言」（Twitch 等），開頭的時間戳記和 3 字以內的徽章字樣丟掉；
+    名稱不能有空白、不能全是數字（時間）、冒號後不能接 //（網址）。"""
+    row = re.sub(r"^\d{1,2}:\d{2}(:\d{2})?\s*", "", unicodedata.normalize("NFKC", row))
+    m = re.match(r"(?:\S{1,3}\s+)?([^\s:]{1,25}):\s*(.*)", row)
+    if not m or m.group(2).startswith("//") or m.group(1).isdigit():
+        return None
+    return m.group(1), m.group(2).strip()
+
+
 def chat_messages(rows: list[str]) -> list[str]:
-    """把辨識出的每一列整理成「@名稱\t留言」一則一行：名稱以 @ 開頭（YouTube 的帳號代碼），
-    前面的頭像字樣丟掉，沒有 @ 的列是上一則換行的續行。整塊都沒有 @ 就照原樣回傳。
+    """把辨識出的每一列整理成「名稱\t留言」一則一行。名稱列有 @ 的照 YouTube 解析，
+    整塊都沒有 @ 才看「名稱: 留言」；不是名稱列的是上一則換行的續行。兩種都沒有就照原樣回傳。
     最上面被截掉名稱的續行、只有貼圖沒有文字的留言都略過。"""
     rows = [r.replace("＠", "@").strip() for r in rows]
-    if not any("@" in r for r in rows):
+    if any("@" in r for r in rows):
+        head = _at_name
+    elif any(_colon_name(r) for r in rows):
+        head = _colon_name
+    else:
         return [unicodedata.normalize("NFKC", r) for r in rows]
     msgs = []
     for row in rows:
-        at = row.find("@")
-        if at >= 0 and len(row[:at].replace(" ", "")) <= 3:
-            # 名稱到空白為止；緊接在名稱後的會員徽章常被認成②、（ 之類的符號，也當分界
-            end = at + 1
-            while end < len(row) and not row[end].isspace() and unicodedata.category(row[end]) not in ("So", "No", "Ps"):
-                end += 1
-            rest = row[end + 1:] if end < len(row) and unicodedata.category(row[end]) in ("So", "No") else row[end:]
-            text = re.sub(r"^[(\[]\w{0,3}[)\]]?", "", unicodedata.normalize("NFKC", rest).strip())
-            msgs.append([unicodedata.normalize("NFKC", row[at:end]), text.strip()])
+        h = head(row)
+        if h:
+            msgs.append(list(h))
         elif msgs:
             last = msgs[-1]
             gap = " " if last[1][-1:].isascii() and row[:1].isascii() else ""

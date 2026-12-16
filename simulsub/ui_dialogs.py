@@ -53,6 +53,17 @@ SUBTITLE_FONTS = ["PingFang TC", "Hiragino Sans", "Source Han Sans TC", "Yuanti 
 OTHER_MODEL = "__other__"   # 選單「其他…」的值，選了會跳出輸入框
 
 
+def _run_modal(parent, win, focus=None):
+    """排好位置的對話框顯示出來、拿到焦點並鎖住其他視窗的輸入，直到它關掉。"""
+    win.deiconify()
+    win.lift()
+    win.focus_force()
+    if focus is not None:
+        focus.focus_set()
+    win.grab_set()
+    parent.wait_window(win)
+
+
 def _ask_text(parent, title: str, prompt: str) -> str:
     """中文按鈕的單行輸入框（simpledialog 的按鈕是英文）。取消回傳空字串。"""
     win = tk.Toplevel(parent)
@@ -78,10 +89,7 @@ def _ask_text(parent, title: str, prompt: str) -> str:
     win.bind("<Escape>", lambda e: win.destroy())
     win.update_idletasks()
     win.geometry(f"+{parent.winfo_rootx() + 60}+{parent.winfo_rooty() + 120}")
-    win.deiconify()
-    entry.focus_set()
-    win.grab_set()
-    parent.wait_window(win)
+    _run_modal(parent, win, focus=entry)
     return result[0]
 
 
@@ -92,7 +100,6 @@ def _alert(parent, title: str, message: str, detail: str, action: str) -> bool:
     win.title(title)
     win.resizable(False, False)
     win.transient(parent)
-    win.attributes("-topmost", True)    # 跟設定視窗同層，切到別的 app 再回來才不會被壓在底下
     body = ttk.Frame(win, padding=(20, 16, 20, 16))
     body.pack(fill="both", expand=True)
     ttk.Label(body, text=message, font=("Helvetica", 14, "bold")).pack(anchor="w")
@@ -110,9 +117,7 @@ def _alert(parent, title: str, message: str, detail: str, action: str) -> bool:
     win.bind("<Escape>", lambda e: win.destroy())
     win.update_idletasks()
     win.geometry(f"+{parent.winfo_rootx() + 60}+{parent.winfo_rooty() + 120}")
-    win.deiconify()
-    win.grab_set()
-    parent.wait_window(win)
+    _run_modal(parent, win)
     return result[0]
 
 
@@ -151,7 +156,6 @@ def _onboarding(parent, system_audio: bool) -> bool:
     win.withdraw()      # 排好位置才顯示，不然會先在別處閃一下
     win.title(t("開始使用 SimulSub"))
     win.resizable(False, False)
-    win.attributes("-topmost", True)
     body = ttk.Frame(win, padding=(20, 16, 20, 16))
     body.pack(fill="both", expand=True)
     bold = font.nametofont("TkDefaultFont").copy()
@@ -401,10 +405,64 @@ def _pick_suggestions(parent, items: list) -> dict:
     win.bind("<Escape>", lambda e: win.destroy())
     win.update_idletasks()
     win.geometry(f"+{parent.winfo_rootx() + 60}+{parent.winfo_rooty() + 60}")
-    win.deiconify()
-    win.grab_set()
-    parent.wait_window(win)
+    _run_modal(parent, win)
     return result
+
+
+def _review_dialog(parent, result: dict, on_add_glossary, on_append_context):
+    """場後審查結果：勾選建議詞彙加進詞彙表、疑似問題供參考、背景摘要可附加到內容背景。"""
+    win = tk.Toplevel(parent)
+    win.withdraw()      # 排好位置才顯示，不然會先在別處閃一下
+    win.title(t("審查最近紀錄"))
+    win.resizable(False, False)
+    win.transient(parent)
+    body = ttk.Frame(win, padding=(20, 16, 20, 16))
+    body.pack(fill="both", expand=True)
+
+    def heading(text, top=0):
+        ttk.Label(body, text=text, font=("Helvetica", 13, "bold")).pack(anchor="w", pady=(top, 6))
+
+    top = 0
+    if result["glossary"]:
+        heading(t("建議詞彙"))
+        checks = []
+        for k, v in result["glossary"]:
+            var = tk.BooleanVar(value=True)
+            ttk.Checkbutton(body, text=f"{k}  →  {v}", variable=var).pack(anchor="w", pady=1)
+            checks.append((k, v, var))
+
+        def add():
+            picked = {k: v for k, v, var in checks if var.get()}
+            if picked:
+                on_add_glossary(picked)
+                add_btn.configure(text=t("已加入"))
+                add_btn.state(["disabled"])
+        add_btn = ttk.Button(body, text=t("加入詞彙表"), command=add)
+        add_btn.pack(anchor="e", pady=(6, 0))
+        top = 14
+    if result["issues"]:
+        heading(t("疑似誤譯或不一致"), top)
+        for line in result["issues"]:
+            ttk.Label(body, text=f"• {line}", wraplength=380, justify="left").pack(anchor="w", pady=1)
+        top = 14
+    if result["context_summary"]:
+        heading(t("建議補充的內容背景"), top)
+        ttk.Label(body, text=result["context_summary"], wraplength=380, justify="left").pack(anchor="w")
+
+        def append():
+            on_append_context(result["context_summary"])
+            ctx_btn.configure(text=t("已附加"))
+            ctx_btn.state(["disabled"])
+        ctx_btn = ttk.Button(body, text=t("附加到內容背景"), command=append)
+        ctx_btn.pack(anchor="e", pady=(6, 0))
+
+    btns = ttk.Frame(body)
+    btns.pack(fill="x", pady=(16, 0))
+    ttk.Button(btns, text=t("關閉"), command=win.destroy, default="active").pack(side="right")
+    win.bind("<Escape>", lambda e: win.destroy())
+    win.update_idletasks()
+    win.geometry(f"+{parent.winfo_rootx() + 60}+{parent.winfo_rooty() + 60}")
+    _run_modal(parent, win)
 
 
 def _glossary_editor(parent, path: str, title: str, on_rename=None, on_delete=None, suggest=None):
@@ -418,7 +476,6 @@ def _glossary_editor(parent, path: str, title: str, on_rename=None, on_delete=No
 
     win = tk.Toplevel(parent)
     win.title(title)
-    win.attributes("-topmost", True)
     win.resizable(False, False)
     body = ttk.Frame(win, padding=16)
     body.pack(fill="both", expand=True)

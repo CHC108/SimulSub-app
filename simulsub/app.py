@@ -15,13 +15,15 @@ from collections import deque
 from datetime import datetime
 
 from . import asr, config
-from .config import (ROOT, SAMPLE_RATE, MERGE_WAIT_SECONDS, subtitle_queue, status_queue,
-                     partial_queue, partial_trans_queue, _recent, _stats, load_config)
+from .config import (ROOT, SAMPLE_RATE, subtitle_queue, status_queue,
+                     partial_queue, partial_trans_queue, _recent, _stats, _session_stats, load_config)
 from .textproc import (srt_entry, load_glossary, glossary_path, glossary_names, is_hallucination, is_trivial, split_prompt_phrases, deduplicate_repetition,
-                       clean_translation, to_target, looks_incomplete, split_sentences, common_prefix, should_retranslate)
+                       clean_translation, to_target, looks_incomplete, split_sentences, common_prefix, should_retranslate,
+                       pop_completed_prefix, strip_emitted_prefix, _emitted_cut)
 from .asr import (SystemAudio, _init_vad, VadTracker, vad_worker, Segmenter,
                   transcribe_final, LiveTranscriber, AppleSpeechTranscriber, apple_speech_available, resample_poly)
-from .llm import create_backend, translate, auto_context_worker, translate_screen_text, translate_chat_text
+from .llm import (create_backend, translate, auto_context_worker, translate_screen_text, translate_chat_text,
+                  format_session_stats)
 from .ui import SubtitleWindow, _startup_dialog
 from .i18n import t
 
@@ -125,10 +127,11 @@ def partial_translate_worker(backend, mailbox, stop_event, context="", tone=""):
 def _translate_one_partial(backend, mailbox, context, tone):
     """取一筆待翻的部分原文，翻完丟進 partial_trans_queue。"""
     gen, text = mailbox.take(timeout=0.2)
-    if not text:
+    if not text or config.paused.is_set():
         return
     with config._stats_lock:
         _stats["partial"] += 1
+        _session_stats["partial"] += 1
     # 帶上最後一句定稿當上下文，讓同一段話的幾次部分譯文用詞一致。
     # 只用定稿是刻意的——它經過 clean_translation 閘門，不會帶進說明體。
     out = translate(backend, text, context, [config._last_final] if config._last_final else None, tone)
@@ -148,7 +151,7 @@ def make_emitter(backend, context, tone, partial_mailbox):
     def emit(source: str, merged: bool = False):
         """翻譯一句定稿並顯示。從兩個地方呼叫：拿到新段落、以及等待逾時。"""
         start = take_speech_start()
-        if is_trivial(source):
+        if is_trivial(source) or config.paused.is_set():
             # 只顯示原文，不進 history
             if partial_mailbox is not None:
                 partial_mailbox.bump()
@@ -231,7 +234,7 @@ def worker(audio_queue: queue.Queue, backend, context: str = "", whisper_prompt:
             audio_chunk = audio_queue.get(timeout=0.05)
         except queue.Empty:
             # 暫存的等不到下一段就單獨送出，不能無限等
-            if pending is not None and time.time() - pending[1] >= MERGE_WAIT_SECONDS:
+            if pending is not None and time.time() - pending[1] >= config.MERGE_WAIT_SECONDS:
                 held, pending = pending[0], None
                 try:
                     emit(held)
@@ -307,7 +310,7 @@ def worker(audio_queue: queue.Queue, backend, context: str = "", whisper_prompt:
                 source = pending[0] + source
                 pending = None
             # 只合併一次：合過之後即使還是沒說完也照樣送出，否則會一直等下去
-            if not was_merged and MERGE_WAIT_SECONDS > 0 and looks_incomplete(source):
+            if not was_merged and config.MERGE_WAIT_SECONDS > 0 and looks_incomplete(source):
                 pending = (source, time.time())
                 continue
             show_partial(source, "")   # 原文先上螢幕，不等 LLM
@@ -323,11 +326,13 @@ def live_worker(live: LiveTranscriber, backend, context: str = "", tone: str = "
     emit = make_emitter(backend, context, tone, partial_mailbox)
     last_partial = last_confirmed = last_translated = ""
     pending = None          # (原文, 暫存時刻)：判定沒說完，等下一句接上；跟 Whisper 路線同一套
+    emitted_prefix = ""     # 這段話裡已經從暫時結果提前送翻的前段，定稿來時要扣掉
+    old_emitted = ""        # 換線前舊連線還沒收到定稿時暫存它的已送前段
     while True:
         try:
             ev = live.events.get(timeout=0.2)
         except queue.Empty:
-            if pending is not None and time.time() - pending[1] >= MERGE_WAIT_SECONDS:
+            if pending is not None and time.time() - pending[1] >= config.MERGE_WAIT_SECONDS:
                 held, pending = pending[0], None
                 try:
                     emit(held)
@@ -342,11 +347,19 @@ def live_worker(live: LiveTranscriber, backend, context: str = "", tone: str = "
                     config.notify(f"[錯誤] {e}", t("錯誤：{e}").format(e=e))
             break
         kind, text = ev
+        if kind == "rotate":
+            old_emitted, emitted_prefix = emitted_prefix, ""
+            last_partial = last_confirmed = last_translated = ""
+            continue
         # 暫時結果每次更新的接縫會留空格，日文裡的空格拿掉
         # 上一句的句點偶爾會落到下一句開頭，也拿掉
         text = re.sub(r" (?=[^\x00-\x7f])|(?<=[^\x00-\x7f]) ", "", text).strip().lstrip("。、？！")
-        if kind == "final":
-            last_partial = last_confirmed = last_translated = ""
+        if kind in ("final", "stale_final"):
+            if kind == "final":
+                last_partial = last_confirmed = last_translated = ""
+                text, emitted_prefix = strip_emitted_prefix(text, emitted_prefix), ""
+            else:
+                text, old_emitted = strip_emitted_prefix(text, old_emitted), ""
             if not text or is_hallucination(text):
                 if pending is None:
                     take_speech_start()     # 被濾掉的雜音不能把開始時間留給下一句
@@ -355,7 +368,7 @@ def live_worker(live: LiveTranscriber, backend, context: str = "", tone: str = "
             if was_merged:
                 text, pending = pending[0] + text, None
             # 只合併一次：合過之後即使還是沒說完也照樣送出
-            elif MERGE_WAIT_SECONDS > 0 and looks_incomplete(text):
+            elif config.MERGE_WAIT_SECONDS > 0 and looks_incomplete(text):
                 pending = (text, time.time())
                 continue
             parts = split_sentences(text)
@@ -379,11 +392,27 @@ def live_worker(live: LiveTranscriber, backend, context: str = "", tone: str = "
         if same and confirmed == last_confirmed:
             continue
         last_partial, last_confirmed = text, confirmed
+        # 多人連續講話時 Live 可能二三十秒都不給定稿：句尾後面已經接著下一句，就先把說完的送翻
+        head, emitted_prefix = pop_completed_prefix(confirmed, emitted_prefix)
+        if head and not is_hallucination(head):
+            was_merged = pending is not None
+            if was_merged:
+                head, pending = pending[0] + head, None
+            for i, part in enumerate(split_sentences(head)):
+                show_partial(part, "")
+                try:
+                    emit(part, merged=was_merged and i == 0)
+                except Exception as e:
+                    config.notify(f"[錯誤] {e}", t("錯誤：{e}").format(e=e))
+            last_translated = ""
+        if _emitted_cut(confirmed, emitted_prefix) is None:
+            continue    # 已送前段被 Live 改寫得認不出來：不更新部分字幕、不送部分翻譯，等定稿
+        rest = strip_emitted_prefix(confirmed, emitted_prefix)
         held = pending[0] if pending is not None else ""
-        show_partial(held + confirmed, text[len(confirmed):])
-        if partial_mailbox is not None and should_retranslate(confirmed, last_translated):
-            last_translated = confirmed
-            partial_mailbox.put(held + confirmed)
+        show_partial(held + rest, text[len(confirmed):])
+        if partial_mailbox is not None and should_retranslate(rest, last_translated):
+            last_translated = rest
+            partial_mailbox.put(held + rest)
 
 
 _REOPEN = 75    # 子程式要求重開設定視窗時的結束碼
@@ -433,8 +462,8 @@ def main():
     elif chosen_asr == "apple_speech" and not apple_speech_available():
         chosen_asr = "gemini_live"
     config.ASR_BACKEND = chosen_asr
-    for k in config.OVERRIDABLE:
-        setattr(config, k, _cfg.get(k.lower(), getattr(config, k)))
+    config.apply_overrides(_cfg)
+    config.apply_multi_speaker(_cfg)
     print(f"串流設定：首次辨識 {config.PARTIAL_MIN_SECONDS}s / 更新間隔 {config.PARTIAL_INTERVAL}s / "
           f"重翻門檻 {config.PARTIAL_GROWTH}字 / 定稿停留 {config.FINAL_HOLD}s")
 
@@ -625,7 +654,8 @@ def main():
     reopen = False
     try:
         reopen = SubtitleWindow(lambda text: translate_screen_text(backend, text),
-                                lambda text: translate_chat_text(backend, text, context)).run()
+                                lambda text: translate_chat_text(backend, text, context),
+                                lambda: format_session_stats(backend)).run()
     except KeyboardInterrupt:
         pass
     finally:
@@ -633,6 +663,9 @@ def main():
         if record_path:
             rec_queue.put(None)
             rec_thread.join(timeout=5)   # wav 檔頭在關檔時才寫入長度，沒等到檔案會壞
+        if config.transcript_file and os.path.exists(config.transcript_file) and _session_stats["calls"]:
+            with open(config.transcript_file, "a", encoding="utf-8") as f:
+                f.write(f"\n[統計] {format_session_stats(backend)}\n")
     if reopen:
         # 開一個新程式重新從設定視窗開始，背景執行緒與全域狀態就不必逐一重設。
         # 不用 exec 原地重啟：同一個 pid 再建的選單列圖示不會顯示

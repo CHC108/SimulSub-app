@@ -322,6 +322,7 @@ class LiveTranscriber:
         new = self._connect()
         with self._lock:
             self.ws = new
+            self.events.put(("rotate", ""))
             try:
                 old.send(json.dumps({"realtimeInput": {"audioStreamEnd": True}}))
             except (ConnectionClosed, OSError):
@@ -392,8 +393,10 @@ class LiveTranscriber:
                         self.events.put(("interim", text))
                 if text := (sc.get("inputTranscription") or {}).get("text"):
                     interim = ""
-                    self.events.put(("final", text))
-                    if ws is not self.ws:
+                    if ws is self.ws:
+                        self.events.put(("final", text))
+                    else:
+                        self.events.put(("stale_final", text))
                         break
         except Exception as e:
             if ws is self.ws:
