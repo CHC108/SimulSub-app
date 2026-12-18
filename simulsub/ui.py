@@ -120,6 +120,8 @@ class SubtitleWindow:
         self.screen_translate = screen_translate    # 給了才有「翻譯螢幕文字」
         self._screen_busy = False
         self._screen_jobs = queue.Queue()
+        self._screen_seq = 0
+        self._screen_wins = {}
         self.chat_translate = chat_translate        # 給了才有「翻譯聊天室」
         self._chat = None                           # 進行中時是 {"stop", "win", "text"}
         self._chat_results = queue.Queue()
@@ -178,9 +180,9 @@ class SubtitleWindow:
         # 前幾句定稿：下一句開始顯示時移上來，字小一點、顏色淡一點，講話快也來得及看完；
         # 多人對話時留 2~3 句才看得出誰在回誰
         self.show_source = cfg.get("subtitle_show_source", True)
-        multi = cfg.get("multi_speaker", False)     # 多人模式：至少留 2 句，沒勾「上一句」也顯示
-        self.show_prev = cfg.get("subtitle_show_prev", True) or multi
+        multi = cfg.get("multi_speaker", False)     # 多人模式：至少留 2 句，沒選「上一句」也顯示
         lines = int(cfg.get("subtitle_history_lines", 1))
+        self.show_prev = (cfg.get("subtitle_show_prev", True) and lines > 0) or multi
         self.prev_slots = [     # (原文 label, 譯文 label)，由舊到新
             (RoundLabel(self.root, text="", fg="#666666", bg=self.bg_color,
                         font=(self.family, self.jp_size - 2), wraplength=width - self.PAD * 2, outline=thin),
@@ -275,40 +277,73 @@ class SubtitleWindow:
             if w.title() == t("字幕"):
                 w.setSharingType_(AppKit.NSWindowSharingNone if hide else AppKit.NSWindowSharingReadOnly)
 
+    def _run_screen_translate(self, token: int, text: str):
+        try:
+            self._screen_jobs.put(("translated", (token, self.screen_translate(text), True)))
+        except Exception as e:
+            self._screen_jobs.put(("translated", (token, t("翻譯失敗：{e}").format(e=e), False)))
+
     def _translate_screen(self):
-        """框選畫面 → 文字辨識 → 翻譯，在背景執行緒跑，結果交回 _poll_screen 顯示。"""
+        """框選畫面 → 文字辨識 → 立刻開窗顯示原文，同時在背景翻譯。"""
         if self._screen_busy:
             return
         self._screen_busy = True
+        self._screen_seq += 1
+        token = self._screen_seq
 
         def work():
             from .screen import pick_screen_text
             try:
                 text = pick_screen_text(config.src_lang["code"])
-                if text is None:
-                    self._screen_jobs.put(None)
-                elif not text.strip():
-                    self._screen_jobs.put(("", t("框選的範圍裡沒有辨識到文字。")))
-                else:
-                    self._screen_jobs.put((text, self.screen_translate(text)))
             except Exception as e:
-                self._screen_jobs.put(("", t("翻譯失敗：{e}").format(e=e)))
+                self._screen_jobs.put(("empty", t("翻譯失敗：{e}").format(e=e)))
+                return
+            if text is None:
+                self._screen_jobs.put(("cancel", None))
+                return
+            if not text.strip():
+                self._screen_jobs.put(("empty", t("框選的範圍裡沒有辨識到文字。")))
+                return
+            self._screen_jobs.put(("ocr", (token, text)))
+            self._run_screen_translate(token, text)
         threading.Thread(target=work, daemon=True).start()
 
     def _poll_screen(self):
-        try:
-            job = self._screen_jobs.get_nowait()
-        except queue.Empty:
-            job = False
-        if job == "start":
-            self._translate_screen()
-        elif job is not False:
-            self._screen_busy = False
-            if job:
-                self._show_screen_result(*job)
+        while True:
+            try:
+                item = self._screen_jobs.get_nowait()
+            except queue.Empty:
+                break
+            if item == "start":
+                self._translate_screen()
+                continue
+            kind, payload = item
+            if kind == "cancel":
+                self._screen_busy = False
+            elif kind == "empty":
+                self._screen_busy = False
+                self._show_screen_result("", payload)
+            elif kind == "ocr":
+                self._screen_busy = False
+                token, text = payload
+                self._show_screen_result(text, "", token=token)
+            elif kind == "translated":
+                token, out, ok = payload
+                self._update_screen_result(token, out, ok)
         self.root.after(100, self._poll_screen)
 
-    def _show_screen_result(self, source: str, translated: str):
+    def _update_screen_result(self, token: int, translated: str, ok: bool):
+        entry = self._screen_wins.get(token)
+        if not entry:
+            return
+        entry["translated"] = translated if ok else ""
+        entry["label"].configure(text=translated, foreground="" if ok else "systemSecondaryLabelColor")
+        entry["retry"].state(["!disabled"])
+        if ok:
+            entry["copy"].state(["!disabled"])
+        entry["win"].update_idletasks()
+
+    def _show_screen_result(self, source: str, translated: str, token: int | None = None):
         win = tk.Toplevel(self.root)
         win.withdraw()      # 排好位置才顯示，不然會先在別處閃一下
         win.title(t("螢幕文字翻譯"))
@@ -317,24 +352,84 @@ class SubtitleWindow:
         body.pack(fill="both", expand=True)
         big = font.nametofont("TkDefaultFont").copy()
         big.configure(size=17)
-        ttk.Label(body, text=translated, font=big, wraplength=560, justify="left").pack(anchor="w")
+        pending = token is not None and not translated
+        trans_lbl = ttk.Label(
+            body, text=t("翻譯中…") if pending else translated, font=big,
+            wraplength=560, justify="left",
+            foreground="systemSecondaryLabelColor" if pending else "",
+        )
+        trans_lbl.pack(anchor="w")
+
+        entry = {"win": win, "label": trans_lbl, "translated": translated,
+                 "offset": (len(self._screen_wins) % 5) * 24}
+
+        src_box = None
         if source:
-            ttk.Label(body, text=source, wraplength=560, justify="left",
-                      foreground="systemSecondaryLabelColor").pack(anchor="w", pady=(10, 0))
+            lines = min(8, max(2, source.count("\n") + 1))
+            src_box = tk.Text(
+                body, height=lines, width=62, wrap="word",
+                font=font.nametofont("TkDefaultFont"),
+                bg="systemTextBackgroundColor", fg="systemTextColor",
+                padx=8, pady=6, highlightthickness=1, borderwidth=0,
+            )
+            src_box.insert("1.0", source)
+            src_box.pack(anchor="w", fill="x", pady=(10, 0))
+
         btns = ttk.Frame(body)
         btns.pack(fill="x", pady=(16, 0))
-
-        def copy():
-            win.clipboard_clear()
-            win.clipboard_append(translated)
         ttk.Button(btns, text=t("關閉"), command=win.destroy, default="active").pack(side="right")
-        if source:
-            ttk.Button(btns, text=t("拷貝譯文"), command=copy).pack(side="right", padx=(0, 8))
+
+        if token is not None:
+            self._screen_wins[token] = entry
+
+            def copy(_=None):
+                if not entry["translated"]:
+                    return
+                win.clipboard_clear()
+                win.clipboard_append(entry["translated"])
+                copy_btn.configure(text=t("已拷貝"))
+                win.after(1000, lambda: copy_btn.winfo_exists() and copy_btn.configure(text=t("拷貝譯文")))
+
+            def on_cmd_c(_=None):
+                # 原文框有反白選字時讓系統照常複製選中的原文，沒選字就複製整段譯文
+                if src_box is not None and win.focus_get() is src_box and src_box.tag_ranges("sel"):
+                    return None
+                if entry["translated"]:
+                    copy()
+                    return "break"
+                return None
+
+            def retranslate(_=None):
+                if src_box is None or "disabled" in retry_btn.state():
+                    return
+                edited = src_box.get("1.0", "end-1c").strip()
+                if not edited:
+                    return
+                entry["translated"] = ""
+                trans_lbl.configure(text=t("翻譯中…"), foreground="systemSecondaryLabelColor")
+                copy_btn.state(["disabled"])
+                retry_btn.state(["disabled"])
+                threading.Thread(target=self._run_screen_translate, args=(token, edited), daemon=True).start()
+
+            copy_btn = ttk.Button(btns, text=t("拷貝譯文"), command=copy)
+            copy_btn.pack(side="right", padx=(0, 8))
+            retry_btn = ttk.Button(btns, text=t("重新翻譯"), command=retranslate)
+            retry_btn.pack(side="right", padx=(0, 8))
+            if pending:
+                copy_btn.state(["disabled"])
+                retry_btn.state(["disabled"])
+            entry["copy"] = copy_btn
+            entry["retry"] = retry_btn
+            win.bind("<Command-c>", on_cmd_c)
+            win.bind("<Command-Return>", retranslate)
+            win.bind("<Destroy>", lambda e: e.widget is win and self._screen_wins.pop(token, None))
+
         win.bind("<Escape>", lambda e: win.destroy())
-        win.bind("<Return>", lambda e: win.destroy())
+        if src_box is None:
+            win.bind("<Return>", lambda e: win.destroy())
         win.update_idletasks()
-        x = (win.winfo_screenwidth() - win.winfo_reqwidth()) // 2
-        win.geometry(f"+{x}+{win.winfo_screenheight() // 5}")
+        x = (win.winfo_screenwidth() - win.winfo_reqwidth()) // 2 + entry["offset"]
+        win.geometry(f"+{x}+{win.winfo_screenheight() // 5 + entry['offset']}")
         win.deiconify()
         try:
             import AppKit
@@ -478,11 +573,14 @@ class SubtitleWindow:
         if not self._chat:
             return
         text = self._chat["text"]
+        at_bottom = text.yview()[1] >= 0.99   # 只有本來就在最底才自動跟隨，避免往回看時被拉走
+        inserted = False
         while True:
             try:
                 kind, out = self._chat_results.get_nowait()
             except queue.Empty:
                 break
+            inserted = True
             text.configure(state="normal")
             for line in out.strip().splitlines() if kind == "ok" else [out]:
                 m = re.match(r"\s*([^\t｜|]{1,40}?)\s*[\t｜|]\s*(.+)", line)
@@ -494,9 +592,12 @@ class SubtitleWindow:
                     text.insert("end", m.group(2).strip() + "\n")
                 elif line.strip():
                     text.insert("end", line.strip() + "\n")
-            if int(text.index("end-1c").split(".")[0]) > 300:
-                text.delete("1.0", "100.0")
+            if at_bottom:
+                lines = int(text.index("end-1c").split(".")[0])
+                if lines > 300:
+                    text.delete("1.0", f"{lines - 200}.0")
             text.configure(state="disabled")
+        if inserted and at_bottom:
             text.see("end")
         self.root.after(200, self._poll_chat)
 

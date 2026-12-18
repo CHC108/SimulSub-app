@@ -20,7 +20,7 @@ from dotenv import dotenv_values, load_dotenv, set_key, unset_key
 FROZEN = getattr(sys, "frozen", False)
 # app 分一般版（只有 Gemini Live）和完整版（多帶 Whisper）；原始碼執行一定有
 HAS_WHISPER = not FROZEN or importlib.util.find_spec("mlx_whisper") is not None
-VERSION = "0.1.5"                    # 發佈時改這裡；SimulSub.spec 也讀這個值
+VERSION = "0.1.6"                    # 發佈時改這裡；SimulSub.spec 也讀這個值
 UPDATE_REPO = "CHC108/SimulSub-app"  # 公開下載用的 repo，檢查更新看它最新的 Release
 if FROZEN:
     ROOT = os.path.expanduser("~/Library/Application Support/SimulSub")

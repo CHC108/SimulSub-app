@@ -9,7 +9,7 @@ from datetime import datetime
 from . import config
 from .i18n import t
 from .config import ROOT, CLAUDE_MODEL, DEFAULT_BACKEND, _recent, _stats, _session_stats, load_config
-from .textproc import GLOSSARY, apply_glossary, to_target, parse_glossary_suggestions
+from .textproc import GLOSSARY, apply_glossary, apply_glossary_with_hits, to_target, parse_glossary_suggestions
 
 
 # ── 翻譯後端 ─────────────────────────────────────────
@@ -376,7 +376,7 @@ DEFAULT_SYSTEM_PROMPT = (
     "{bg_note}{tone_note}"
     "把{src}譯成{tgt}字幕。原文是語音辨識結果，常把同音詞、人名聽錯；看起來是辨識錯誤的字，依上下文推回說話者實際想說的話。\n"
     "1. 角色還原：先聽懂整句意思與情緒，再用說話者本人會用的{tgt}口語重述，保留原文有的停頓、修正。\n"
-    "2. 拒絕腦補：原文沒有的語助詞不加，未說完的句子維持斷句、不補完整。\n"
+    "2. 拒絕腦補：原文沒有的語助詞不加，未說完的句子維持斷句、不補完整；語氣強弱照原文，原文非粗口時不用粗俗俚語。\n"
     "3. 口語意譯：填充音、擬態詞、語氣修正詞等需參考整句意譯。\n"
     "4. 禁止輸出：不用第一人稱代答、不加情境註解，不解釋、不反問、不說明。"
 )
@@ -441,7 +441,7 @@ def format_session_stats(backend) -> str:
 
 
 def translate(backend, source_text: str, context: str = "", history: list = None, tone: str = "") -> str:
-    source_text = apply_glossary(source_text)  # 先替換人名，避免模型自行翻譯
+    source_text, hits = apply_glossary_with_hits(source_text)  # 先替換人名，避免模型自行翻譯
     bg_note   = build_bg_note(context, config._auto_context)
     tone_note = f"說話者特徵：{tone}。" if tone else ""
 
@@ -451,7 +451,8 @@ def translate(backend, source_text: str, context: str = "", history: list = None
         for src, tgt in history:
             messages.append({"role": "user",      "content": f"翻譯：{src}"})
             messages.append({"role": "assistant", "content": tgt})
-    messages.append({"role": "user", "content": f"翻譯：{source_text}"})
+    hint = f"（保留{'、'.join(f'「{h}」' for h in hits)}）" if hits else ""
+    messages.append({"role": "user", "content": f"翻譯{hint}：{source_text}"})
 
     try:
         text, in_tokens, out_tokens = backend.chat(system_prompt, messages)

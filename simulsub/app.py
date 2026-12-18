@@ -20,7 +20,7 @@ from .config import (ROOT, SAMPLE_RATE, subtitle_queue, status_queue,
 from .textproc import (srt_entry, load_glossary, glossary_path, glossary_names, is_hallucination, is_trivial, split_prompt_phrases, deduplicate_repetition,
                        clean_translation, to_target, looks_incomplete, split_sentences, common_prefix, should_retranslate,
                        pop_completed_prefix, strip_emitted_prefix, _emitted_cut)
-from .asr import (SystemAudio, _init_vad, VadTracker, vad_worker, Segmenter,
+from .asr import (SystemAudio, AudioPreprocessor, _init_vad, VadTracker, vad_worker, Segmenter,
                   transcribe_final, LiveTranscriber, AppleSpeechTranscriber, apple_speech_available, resample_poly)
 from .llm import (create_backend, translate, auto_context_worker, translate_screen_text, translate_chat_text,
                   format_session_stats)
@@ -549,6 +549,7 @@ def main():
             daemon=True
         ).start()
 
+    preprocessor = AudioPreprocessor(SAMPLE_RATE)
     rec_queue = queue.Queue() if record_path else None
 
     def rec_writer():
@@ -560,9 +561,10 @@ def main():
                 w.writeframes((np.clip(c, -1, 1) * 32767).astype(np.int16).tobytes())
 
     def callback(indata, frames, time_info, status):
-        chunk = indata[:, 0].copy()
+        raw_chunk = indata[:, 0].copy()
         if rec_queue is not None:
-            rec_queue.put_nowait(chunk)
+            rec_queue.put_nowait(raw_chunk)
+        chunk = preprocessor.process(raw_chunk)
         if live is not None:
             live.push(chunk)
             return

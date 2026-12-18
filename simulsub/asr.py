@@ -26,6 +26,37 @@ def resample_poly(x, up, down):
     return _resample_poly(x, up, down)
 
 
+class AudioPreprocessor:
+    """串流音訊前處理：100Hz 高通濾波（削低頻 BGM 轟鳴）＋ 因果式 AGC（把小聲說話推到穩定音量）。
+    有狀態設計（保留濾波器延遲線與 RMS 包絡），可直接逐塊處理不產生爆音；純靜音不放大。"""
+    TARGET_RMS = 0.08
+    MAX_GAIN = 8.0
+    MIN_GAIN = 0.5
+    SILENCE_RMS = 0.002
+
+    def __init__(self, sample_rate: int = SAMPLE_RATE, highpass_hz: float = 100.0):
+        from scipy.signal import butter, sosfilt, sosfilt_zi
+        self._sos = butter(4, highpass_hz, btype="highpass", fs=sample_rate, output="sos")
+        self._sosfilt = sosfilt
+        self._zi = sosfilt_zi(self._sos).astype(np.float32) * 0.0
+        self._env = 0.05
+        self._sr = sample_rate
+
+    def process(self, chunk: np.ndarray) -> np.ndarray:
+        if len(chunk) == 0:
+            return chunk
+        hp, self._zi = self._sosfilt(self._sos, chunk.astype(np.float32, copy=False), zi=self._zi)
+        hp = hp.astype(np.float32, copy=False)
+        rms = float(np.sqrt(np.mean(hp * hp)))
+        # 平滑更新包絡（按塊長換算時間常數，約 0.3s 反應）
+        alpha = min(1.0, len(hp) / (self._sr * 0.3))
+        self._env = alpha * rms + (1.0 - alpha) * self._env
+        if self._env < self.SILENCE_RMS:
+            return hp
+        gain = min(self.MAX_GAIN, max(self.MIN_GAIN, self.TARGET_RMS / max(self._env, 0.005)))
+        return np.tanh(hp * gain).astype(np.float32) * 0.95
+
+
 def _sck_content():
     """ScreenCaptureKit 看得到的螢幕、app、視窗；沒有「螢幕與系統錄音」權限時回傳 None。"""
     import ScreenCaptureKit as S
@@ -340,7 +371,7 @@ class LiveTranscriber:
                 continue
             with self._lock:
                 self.ws = new
-            config.notify("[Gemini Live] 已重新連線", t("辨識已重新連線"))
+            print("[Gemini Live] 已重新連線")
             return
         config.notify("[Gemini Live] 重新連線失敗，放棄", t("辨識連線中斷，請重新開啟 SimulSub"))
 
@@ -400,8 +431,7 @@ class LiveTranscriber:
                         break
         except Exception as e:
             if ws is self.ws:
-                config.notify(f"[錯誤] Gemini Live 連線中斷：{e}（距上次送出音訊 {time.time() - self._last_send:.1f} 秒）",
-                              t("辨識連線中斷，重新連線中…"))
+                print(f"[錯誤] Gemini Live 連線中斷：{e}（距上次送出音訊 {time.time() - self._last_send:.1f} 秒）")
                 if not self._ended:
                     self._reconnect()
         finally:

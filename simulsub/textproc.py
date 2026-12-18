@@ -92,18 +92,30 @@ def load_glossary():
         print(f"[警告] 載入 glossary.json 失敗：{e}")
 
 
-def apply_glossary(text: str) -> str:
-    """由長到短替換，避免短詞先替換破壞長詞。
+def apply_glossary_with_hits(text: str) -> tuple[str, list[str]]:
+    """由長到短替換，避免短詞先替換破壞長詞，並回傳實際命中的目標詞清單（去重、保序）。
 
     單次掃描、不回頭重掃已替換的區段：多輪 str.replace 會讓短 key 再吃一次
     長 key 的結果，identity 條目也保護不了。每次重建——實測 37µs，
     相對一次 API 呼叫可以忽略。
     """
     if not GLOSSARY:
-        return text
+        return text, []
+    hits = []
     rx = re.compile("|".join(re.escape(k)
                              for k in sorted(GLOSSARY, key=len, reverse=True)))
-    return rx.sub(lambda m: GLOSSARY[m.group(0)], text)
+
+    def _sub(m):
+        v = GLOSSARY[m.group(0)]
+        if v not in hits:
+            hits.append(v)
+        return v
+
+    return rx.sub(_sub, text), hits
+
+
+def apply_glossary(text: str) -> str:
+    return apply_glossary_with_hits(text)[0]
 
 
 HALLUCINATION_PHRASES = {

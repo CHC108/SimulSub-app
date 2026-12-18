@@ -1341,3 +1341,74 @@ class TestSessionStatsAndRotate:
             events.put(ev)
         app.live_worker(SimpleNamespace(events=events), object())
         assert sent == [old_s1, new_s1, "ありがとう。", "いいえ。"]
+
+
+class TestAudioPreprocessor:
+    def test_empty_and_silence_preserved(self):
+        import numpy as np
+        from simulsub.asr import AudioPreprocessor
+        pp = AudioPreprocessor(48000)
+        assert len(pp.process(np.zeros(0, dtype=np.float32))) == 0
+        # 連續靜音：包絡掉到 SILENCE_RMS 以下後不會被放大
+        tiny = np.full(4800, 1e-4, dtype=np.float32)
+        for _ in range(15):
+            out = pp.process(tiny)
+        assert np.max(np.abs(out)) < 0.002
+
+    def test_highpass_and_agc_boosts_quiet_speech(self):
+        import numpy as np
+        from simulsub.asr import AudioPreprocessor
+        pp = AudioPreprocessor(48000)
+        t = np.arange(4800, dtype=np.float32) / 48000.0
+        # 50Hz 低頻（應被高通削弱）
+        low = (0.05 * np.sin(2 * np.pi * 50 * t)).astype(np.float32)
+        for _ in range(5):
+            low_out = pp.process(low)
+        assert np.sqrt(np.mean(low_out ** 2)) < 0.02
+        # 1kHz 小音量語音（應被 AGC 放大且不爆音）
+        pp2 = AudioPreprocessor(48000)
+        speech = (0.015 * np.sin(2 * np.pi * 1000 * t)).astype(np.float32)
+        for _ in range(8):
+            sp_out = pp2.process(speech)
+        assert np.sqrt(np.mean(sp_out ** 2)) > 0.04
+        assert np.max(np.abs(sp_out)) <= 0.95
+
+
+class TestGlossaryKeepHint:
+    def test_apply_glossary_with_hits_and_translate_hint(self, monkeypatch):
+        from simulsub import textproc, llm
+        monkeypatch.setattr(textproc, "GLOSSARY", {"さくら": "小櫻", "たろう": "太郎"})
+        replaced, hits = textproc.apply_glossary_with_hits("さくらとさくら")
+        assert replaced == "小櫻と小櫻"
+        assert hits == ["小櫻"]
+
+        seen = {}
+        class DummyBackend:
+            name = "dummy"
+            model = "dummy"
+            price_in = 0.0
+            price_out = 0.0
+            def chat(self, sys_p, msgs):
+                seen["user"] = msgs[-1]["content"]
+                return "小櫻，你好。", 1, 1
+
+        out = llm.translate(DummyBackend(), "さくら、こんにちは。")
+        assert seen["user"] == "翻譯（保留「小櫻」）：小櫻、こんにちは。"
+        assert out == "小櫻，你好。"
+
+        out2 = llm.translate(DummyBackend(), "こんにちは")
+        assert seen["user"] == "翻譯：こんにちは"
+
+
+class TestScreenMergeRows:
+    def test_merge_rows_orders_top_to_bottom_and_left_to_right(self):
+        from simulsub.screen import _merge_rows
+        # Vision 座標原點在左下：(top, bottom, x, text)
+        items = [
+            (0.30, 0.20, 0.50, "120"),       # 較下面那列右欄
+            (0.80, 0.70, 0.60, "Right"),     # 較上面那列右欄
+            (0.80, 0.70, 0.10, "Left"),      # 較上面那列左欄
+            (0.30, 0.20, 0.10, "HP"),        # 較下面那列左欄
+        ]
+        assert _merge_rows(items) == ["Left Right", "HP 120"]
+        assert _merge_rows([]) == []

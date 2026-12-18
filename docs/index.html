@@ -8,10 +8,14 @@
 <meta property="og:title" content="SimulSub：macOS 即時翻譯字幕">
 <meta property="og:description" content="為 macOS 上播放的任何影音，即時加上翻譯字幕。">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://chc108.github.io/SimulSub-app/">
+<meta property="og:image" content="https://chc108.github.io/SimulSub-app/images/subtitles.webp">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="google-site-verification" content="tUcjxWHNwVpKzEpuyrIsOQcFVHMDXMmIWGqSJZ22bIU">
+<link rel="canonical" href="https://chc108.github.io/SimulSub-app/">
 <link rel="alternate" hreflang="zh-Hant" href="./">
 <link rel="alternate" hreflang="en" href="en/">
-<script>if(!/[?&]lang=zh\b/.test(location.search)&&!/^zh\b/i.test(navigator.language||''))location.replace('en/');</script>
+<script>if(!/bot|crawl|spider|google/i.test(navigator.userAgent||'')&&!/[?&]lang=zh\b/.test(location.search)&&!/^zh\b/i.test(navigator.language||''))location.replace('en/');</script>
 <link rel="icon" href="images/icon.png">
 <style>
 @font-face{font-family:"Barlow Condensed";font-weight:500;font-display:swap;src:url("fonts/barlow-condensed-500-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
@@ -187,7 +191,7 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
       <p class="meta">免費・macOS 14 以上・Apple Silicon</p>
       <div class="acts">
         <a class="btn main" href="https://github.com/CHC108/SimulSub-app/releases/latest">下載 SimulSub<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 3v11m0 0l-4.5-4.5M10 14l4.5-4.5M4 17h12"/></svg></a>
-        <a class="btn alt" href="https://github.com/CHC108/SimulSub-app#readme">說明文件<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10h11m0 0l-4.5-4.5M15 10l-4.5 4.5"/></svg></a>
+        <a class="btn alt" href="https://github.com/CHC108/SimulSub-app/blob/main/README.zh-TW.md">說明文件<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 10h11m0 0l-4.5-4.5M15 10l-4.5 4.5"/></svg></a>
       </div>
     </div>
   </div>
@@ -231,9 +235,9 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
     <div class="eds">
       <div class="r hd" aria-hidden="true"><span>版本</span><span>辨識</span><span>翻譯</span><span>大小</span></div>
       <div class="r"><div class="name"><b>一般版</b><code>SimulSub.zip</code></div><div><span class="k">辨識</span>Gemini Live</div><div><span class="k">翻譯</span>Gemini、Claude 或 OpenAI 相容服務</div><div><span class="k">大小</span>約 47 MB</div></div>
-      <div class="r"><div class="name"><b>完整版</b><code>SimulSub-Full.zip</code></div><div><span class="k">辨識</span>Gemini Live，或本機 Whisper</div><div><span class="k">翻譯</span>一般版的所有選項，另加本機 Ollama</div><div><span class="k">大小</span>約 307 MB</div></div>
+      <div class="r"><div class="name"><b>完整版</b><code>SimulSub-Full.zip</code></div><div><span class="k">辨識</span>Gemini Live，或本機 Whisper</div><div><span class="k">翻譯</span>一般版的所有選項，另加本機 Ollama</div><div><span class="k">大小</span>約 331 MB</div></div>
     </div>
-    <p class="note">雲端服務的費用依用量，由各服務向使用者的帳戶收取。完整版的本機模式以 Whisper 辨識、Ollama 翻譯，無需 API key 且不收費，建議 32 GB 以上記憶體。建議選擇一般版，僅在需要本機模式時下載完整版。申請 API key 的步驟與各模型價格，請見說明文件的<a href="https://github.com/CHC108/SimulSub-app#申請-api-key">申請 API key</a>與<a href="https://github.com/CHC108/SimulSub-app#費用">費用</a>。</p>
+    <p class="note">雲端服務的費用依用量，由各服務向使用者的帳戶收取。完整版的本機模式以 Whisper 辨識、Ollama 翻譯，無需 API key 且免費使用。建議選擇一般版，僅在需要本機模式時下載完整版。申請 API key 的步驟與各模型價格，請見說明文件的<a href="https://github.com/CHC108/SimulSub-app/blob/main/README.zh-TW.md#申請-api-key">申請 API key</a>與<a href="https://github.com/CHC108/SimulSub-app/blob/main/README.zh-TW.md#費用">費用</a>。</p>
   </div>
 </section>
 
@@ -247,7 +251,7 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
     </div>
     <div class="cmd"><code id="cmd">curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh | sh</code><button type="button" class="copy" id="copy">複製</button></div>
     <div class="steps">
-      <div><h3>手動安裝</h3><p>至 <a href="https://github.com/CHC108/SimulSub-app/releases/latest">Releases</a> 下載 zip，解壓縮後將 SimulSub 拖曳至「應用程式」資料夾。首次開啟時需於「系統設定」的「隱私權與安全性」按「仍要打開」，步驟見<a href="https://github.com/CHC108/SimulSub-app#手動安裝">說明文件</a>。</p></div>
+      <div><h3>手動安裝</h3><p>至 <a href="https://github.com/CHC108/SimulSub-app/releases/latest">Releases</a> 下載 zip，解壓縮後將 SimulSub 拖曳至「應用程式」資料夾。首次開啟時需於「系統設定」的「隱私權與安全性」按「仍要打開」，步驟見<a href="https://github.com/CHC108/SimulSub-app/blob/main/README.zh-TW.md#手動安裝">說明文件</a>。</p></div>
       <div><h3>開始使用</h3><p>貼上 Gemini API key，選擇來源與目標語言，按「開始」。首次執行時系統會要求螢幕與系統錄音權限，請允許後重新開啟 SimulSub。程式僅擷取聲音，不會錄製畫面。</p>
         <div class="req"><span>macOS 14 以上</span><span>Apple Silicon：M1 或更新</span><span>不支援 Intel Mac</span></div></div>
     </div>
@@ -258,7 +262,7 @@ footer{border-top:1px solid var(--rule);padding:48px 0 56px;color:var(--dim);fon
 <footer>
   <div class="wrap foot">
     <p>SimulSub 不進行使用統計，亦不會傳送任何資料給開發者。SimulSub 為免費軟體，依現狀提供，不附任何保證。</p>
-    <nav aria-label="其他連結"><a href="https://github.com/CHC108/SimulSub-app">GitHub</a><a href="https://github.com/CHC108/SimulSub-app/issues">問題回報</a><a href="https://github.com/CHC108/SimulSub-app/blob/main/README.en.md" lang="en">English</a><a href="https://github.com/CHC108/SimulSub-app/blob/main/README.ja.md" lang="ja">日本語</a></nav>
+    <nav aria-label="其他連結"><a href="https://github.com/CHC108/SimulSub-app">GitHub</a><a href="https://github.com/CHC108/SimulSub-app/issues">問題回報</a><a href="https://github.com/CHC108/SimulSub-app/blob/main/README.md" lang="en">English</a><a href="https://github.com/CHC108/SimulSub-app/blob/main/README.ja.md" lang="ja">日本語</a></nav>
   </div>
 </footer>
 

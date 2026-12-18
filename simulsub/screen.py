@@ -12,17 +12,20 @@ _OCR_LANGS = {"ja": ["ja-JP", "en-US"], "en": ["en-US"], "ko": ["ko-KR", "en-US"
 
 
 def recognize_text(path: str, src: str) -> str:
-    import Vision
-    from Foundation import NSURL
-    handler = Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(path), {})
-    req = Vision.VNRecognizeTextRequest.alloc().init()
-    req.setRecognitionLevel_(Vision.VNRequestTextRecognitionLevelAccurate)
-    if src in _OCR_LANGS:
-        req.setRecognitionLanguages_(_OCR_LANGS[src])
-    else:
-        req.setAutomaticallyDetectsLanguage_(True)
-    handler.performRequests_error_([req], None)
-    return "\n".join(r.topCandidates_(1)[0].string() for r in (req.results() or []))
+    return "\n".join(recognize_rows(path, src))
+
+
+def _merge_rows(items: list[tuple[float, float, float, str]]) -> list[str]:
+    """依座標 (上緣, 下緣, 左緣, 文字) 由上到下整理成列，同列片段由左到右接回。"""
+    items = sorted(items, key=lambda i: -(i[0] + i[1]))
+    rows = []
+    for top, bottom, x, text in items:
+        mid = (top + bottom) / 2
+        if rows and rows[-1][1] <= mid <= rows[-1][0]:
+            rows[-1][2].append((x, text))
+        else:
+            rows.append([top, bottom, [(x, text)]])
+    return [" ".join(t for _, t in sorted(parts)) for _, _, parts in rows]
 
 
 def _rows_from_handler(handler, src: str) -> list[str]:
@@ -41,22 +44,14 @@ def _rows_from_handler(handler, src: str) -> list[str]:
         if c:
             (x, y), (w, h) = r.boundingBox()
             items.append((y + h, y, x, c[0].string()))
-    items.sort(key=lambda i: -(i[0] + i[1]))
-    rows = []
-    for top, bottom, x, text in items:
-        mid = (top + bottom) / 2
-        if rows and rows[-1][1] <= mid <= rows[-1][0]:
-            rows[-1][2].append((x, text))
-        else:
-            rows.append([top, bottom, [(x, text)]])
-    return [" ".join(t for _, t in sorted(parts)) for _, _, parts in rows]
+    return _merge_rows(items)
 
 
 def recognize_rows(path: str, src: str) -> list[str]:
     import Vision
     from Foundation import NSURL
     return _rows_from_handler(
-        Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(path), {}), src)
+        Vision.VNImageRequestHandler.alloc().initWithURL_options_(NSURL.fileURLWithPath_(path), None), src)
 
 
 def _grab_image(rect: tuple[int, int, int, int]):
@@ -75,7 +70,7 @@ def capture_region(rect: tuple[int, int, int, int], src: str) -> list[str]:
     img = _grab_image(rect)
     if img is not None:
         import Vision
-        return _rows_from_handler(Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, {}), src)
+        return _rows_from_handler(Vision.VNImageRequestHandler.alloc().initWithCGImage_options_(img, None), src)
     fd, path = tempfile.mkstemp(suffix=".png")
     os.close(fd)
     try:

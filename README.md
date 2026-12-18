@@ -1,165 +1,148 @@
-<img src="images/icon.png" width="128" alt="SimulSub 圖示">
+<img src="images/icon.png" width="128" alt="SimulSub icon">
 
 # SimulSub
 
-中文｜[English](README.en.md)｜[日本語](README.ja.md)
+English｜[繁體中文](README.zh-TW.md)｜[日本語](README.ja.md)
 
-**為 Mac 上播放的任何影音，即時加上翻譯字幕。**
+**Real-time translated subtitles for any audio playing on a Mac.**
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple) ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-000000) [![Release](https://img.shields.io/github/v/release/CHC108/SimulSub-app?label=release)](https://github.com/CHC108/SimulSub-app/releases/latest)
 
-[下載最新版本](../../releases/latest)｜[快速開始](#快速開始)｜[網站](https://chc108.github.io/SimulSub-app/)
+[Download the latest version](../../releases/latest)｜[Quick start](#quick-start)｜[Website](https://chc108.github.io/SimulSub-app/)
 
-外語直播、影片、線上課程等內容，往往沒有字幕，或僅有原文字幕。SimulSub 擷取系統音訊，即時辨識並翻譯語音，將譯文字幕顯示於浮動視窗中，讓任何 app 播放的外語內容都能即時理解。無需安裝任何播放器外掛，瀏覽器與影音播放器皆可直接使用。
+Live streams, videos, online courses, and other foreign-language content often have no subtitles, or only subtitles in the original language. SimulSub captures system audio, transcribes and translates the speech in real time, and displays translated subtitles in a floating window, so foreign-language content from any app can be understood as it plays. No player plugins are required; it works directly with browsers and media players.
 
-<img src="images/subtitles.webp" alt="SimulSub 字幕視窗">
+<img src="images/subtitles.webp" alt="SimulSub subtitle window">
 
-**說話者尚未說完，字幕即已出現**，並隨說話內容持續更新。
+**Subtitles appear before the speaker finishes the sentence** and update continuously as the speech continues.
 
-支援 11 種來源語言與 10 種目標語言，並針對日文翻譯為繁體中文最佳化。完整版另提供本機模式，無需 API key 即可使用。
+Supports 11 source languages and 10 target languages (Japanese, English, Korean, Chinese, Spanish, French, and more). Use cloud models for lowest latency, or run completely offline for free with no API key using the Full edition.
 
-## 目錄
+## Highlights
 
-[系統需求](#系統需求)｜[下載](#下載)｜[安裝](#安裝)｜[快速開始](#快速開始)｜[申請 API key](#申請-api-key)｜[費用](#費用)｜[本機模式](#本機模式)｜[使用方式](#使用方式)｜[更新](#更新)｜[常見問題](#常見問題)｜[隱私與資料](#隱私與資料)｜[解除安裝](#解除安裝)｜[問題回報](#問題回報)｜[使用條款](#使用條款)｜[授權](#授權)
+- **System or per-app audio**: captures all audio or isolates a single app via ScreenCaptureKit — no virtual audio cable or player plugins required.
+- **Floating streaming overlay**: stays on top of full-screen videos, with optional source text, previous-line history, and click-through lock.
+- **Cloud or 100% local**: Gemini Live / Apple Speech / local MLX Whisper for ASR, paired with Gemini, Claude, OpenAI-compatible APIs, or local Ollama.
+- **Built for live content**: custom glossaries, saved scenes, `⌃⌥T` screen OCR translation, live chat translation, and automatic SRT transcripts.
 
-## 系統需求
+## Contents
 
-- macOS 14 以上
-- Apple Silicon：M1 或更新的晶片，不支援 Intel Mac
+[Requirements](#requirements)｜[Download](#download)｜[Install](#install)｜[Quick start](#quick-start)｜[API keys](#api-keys)｜[Pricing](#pricing)｜[Local mode](#local-mode)｜[Using SimulSub](#using-simulsub)｜[Updates](#updates)｜[Troubleshooting](#troubleshooting)｜[Data and privacy](#data-and-privacy)｜[Run from source](#run-from-source)｜[Uninstall](#uninstall)｜[Feedback](#feedback)｜[Terms of use](#terms-of-use)｜[License](#license)
 
-## 下載
+## Requirements
 
-請至 [Releases](../../releases/latest) 下載最新版本。提供兩種版本：
+- macOS 14 or later
+- Apple Silicon: M1 or later; Intel-based Macs are not supported
 
-| 版本 | 檔案 | 說明 |
+## Download
+
+The latest version is available on the [Releases](../../releases/latest) page. Two editions are provided:
+
+| Edition | File | Description |
 |---|---|---|
-| 一般版 | `SimulSub.zip` | 透過 API key 使用雲端辨識與翻譯 |
-| 完整版 | `SimulSub-Full.zip` | 包含一般版所有功能，另可使用[本機模式](#本機模式)：無需 API key，建議 32 GB 以上記憶體 |
+| Standard | `SimulSub.zip` | Cloud-based recognition and translation using API keys |
+| Full | `SimulSub-Full.zip` | Everything in the Standard edition, plus [Local mode](#local-mode) for free with no API key |
 
-建議選擇一般版；僅在需要本機模式時下載完整版。
+The Standard edition is recommended; download the Full edition only if Local mode is needed.
 
-## 安裝
+## Install
 
-建議以指令安裝，可省去首次開啟時的安全性確認步驟。
+Installing with the command below is recommended; it skips the security confirmation on first launch.
 
-### 以指令安裝
+### Install with a command
 
-開啟「終端機」，貼上以下指令並按 Return：
+Open **Terminal**, paste the following command, and press Return:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh | sh
 ```
 
-如需完整版，請改用：
+For the Full edition, use:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/CHC108/SimulSub-app/main/install.sh | sh -s -- --full
 ```
 
-指令會下載最新版本、確認檔案由 SimulSub 簽署，再安裝至「應用程式」資料夾並開啟。已安裝舊版時，舊版會移至垃圾桶。
+The command downloads the latest version, verifies that it is signed by SimulSub, installs it in the **Applications** folder, and opens it. An existing version is moved to the Trash.
 
-### 手動安裝
+### Install manually
 
-1. 解壓縮後，將 **SimulSub** 拖曳至「應用程式」資料夾。
-2. 開啟 SimulSub。首次開啟時 macOS 會阻擋執行，請關閉提示視窗。
-3. 開啟「系統設定」→「隱私權與安全性」，捲動至 SimulSub 的相關訊息，按「仍要打開」並輸入密碼確認。
-4. 再次開啟 SimulSub，按「打開」。日後下載新版本時，可能需要重複上述步驟。
+1. Unzip the downloaded file and move **SimulSub** to the **Applications** folder.
+2. Open SimulSub. macOS blocks the application on first launch; close the dialog.
+3. Open **System Settings** → **Privacy & Security**, scroll to the message regarding SimulSub, click **Open Anyway**, and confirm with your password.
+4. Open SimulSub again and click **Open**. These steps may need to be repeated after installing a new version.
 
-### 從原始碼執行
+## Quick start
 
-需要 macOS 14 以上、Apple Silicon 與 Python 3.13。
+1. Obtain a Gemini API key as described in [API keys](#api-keys), and enter it in the **API key** tab of the setup window. To use SimulSub without an API key, configure [Local mode](#local-mode) instead.
+2. In the **General** tab, select the source and target languages. Under **Audio from**, select either all system audio or the specific application playing the audio, such as a web browser.
+3. Click **Start**. On first use, macOS requests **Screen & System Audio Recording** permission; grant it to SimulSub and then relaunch the application. Only audio is captured; the screen is never recorded.
 
-```bash
-git clone https://github.com/CHC108/SimulSub-app.git
-cd SimulSub-app
-pip install -r requirements.txt
-python translator.py
-```
+The default configuration is the recommended setup: `gemini-transcribe-live-1` via Gemini Live for recognition and `gemini-3.5-flash-lite` via Gemini for translation. This combination offers the best balance of translation quality, cost, and speed.
 
-啟動後會開啟與 app 相同的設定視窗。key、設定、詞彙表與 log 存放於專案資料夾，而非 `~/Library/Application Support/SimulSub/`。首次按「開始」時，系統會要求「螢幕與系統錄音」權限，請允許用來執行 Python 的終端機，再重新執行。
-
-執行測試前，請先以 `pip install -r requirements-dev.txt` 安裝 pytest，再執行 `pytest`。打包為 app 的方式記載於 `SimulSub.spec` 開頭。
-
-#### 開發用設定
-
-以下設定沒有介面，請直接寫入專案資料夾的 `config.json`：
-
-- `record_audio`：設為 `true` 時，將輸入音訊存為 `rec_<時間>.wav`，與該場 log 置於同一資料夾，僅保留最新 10 個。
-- `replay_audio`：指定 `record_audio` 錄製的檔案，程式會以實際速度播放並取代即時收音，用於以不同模型或 prompt 重跑同一段內容。移除此設定即恢復即時收音。
-
-專案資料夾內有 `system_prompt.txt` 時，會取代內建的翻譯 prompt，可使用 `{src}`、`{tgt}`、`{spoken}`、`{bg_note}`、`{tone_note}` 佔位符。
-
-## 快速開始
-
-1. 申請 Gemini API key，步驟見[申請 API key](#申請-api-key)，並貼至設定視窗的 **API key** 分頁。若不使用 API key，請改依[本機模式](#本機模式)設定。
-2. 於**一般**分頁選擇來源語言與目標語言。「收音」可選擇所有系統聲音，或僅擷取播放聲音的 app，例如瀏覽器。
-3. 按「開始」。首次執行時系統會要求**螢幕與系統錄音**權限，請允許 SimulSub 後重新開啟程式。程式僅擷取聲音，不會錄製畫面。
-
-預設設定即為建議組合：辨識使用 Gemini Live 的 `gemini-transcribe-live-1`，翻譯使用 Gemini 的 `gemini-3.5-flash-lite`，在翻譯品質、成本與速度之間取得最佳平衡。
-
-## 申請 API key
+## API keys
 
 <details>
-<summary>所需的 key</summary>
+<summary>Required keys</summary>
 
-| 辨識 | 翻譯 | 所需的 key |
+| Recognition | Translation | Required keys |
 |---|---|---|
 | **Gemini Live** | **Gemini** | **Gemini** |
 | Gemini Live | Claude | Gemini + Claude |
 | Whisper | Gemini | Gemini |
 | Whisper | Claude | Claude |
-| Whisper | Ollama | 無 |
-| Gemini Live | OpenAI 相容 | Gemini + 該服務的 key |
+| Whisper | Ollama | None |
+| Gemini Live | OpenAI-compatible | Gemini + that service's key |
 
-第一列為建議組合，並可搭配選用的[免費辨識 key](#免費辨識-key)。Whisper 需使用完整版；Whisper 搭配 Ollama 即為[本機模式](#本機模式)。macOS 26 以上另可選擇「本機（Apple 語音辨識）」，以 macOS 內建的語音辨識於本機辨識，無需 key 且不收費，翻譯所需的 key 與 Whisper 相同。辨識與翻譯皆於**翻譯**分頁的「語音辨識」與「翻譯」中選擇。
+The first row is the recommended setup and may be combined with the optional [free recognition key](#free-recognition-key). Whisper requires the Full edition, and Whisper combined with Ollama constitutes [Local mode](#local-mode). On macOS 26 or later, **Local (Apple Speech)** is also available: it uses the speech recognition built into macOS on the computer, requires no key, and is free; the keys required for translation are the same as with Whisper. Recognition and translation are selected under **Speech recognition** and **Translation** in the **Translation** tab.
 
 </details>
 
 ### Gemini key
 
-1. 開啟 [Google AI Studio 的 API keys 頁面](https://aistudio.google.com/apikey)，亦可按欄位旁的「申請…」按鈕開啟，並以 Google 帳號登入。新使用者接受服務條款後，系統會自動建立預設專案與 key；若未自動建立，請按 **Create API key**。已使用 Google Cloud 的帳號不會自動建立專案，需先於 **Dashboard** → **Projects** → **Import projects** 匯入專案。
-2. 啟用付費：於 API keys 頁面該專案的 **Billing Tier** 欄按 **Set up billing**，選擇或新增帳單帳戶，並預付至少 5 美元。各模型價格請見[費用](#費用)。免費層的每日請求上限遠低於即時字幕的用量，未啟用付費將很快達到上限。預付金額於 12 個月後到期，且不予退款。
-3. 將 key 貼至 **API key** 分頁的「Gemini」欄位。
+1. Open the [Google AI Studio API keys page](https://aistudio.google.com/apikey), which can also be opened with the **Get Key…** button next to the field, and sign in with a Google account. New users receive a default project and key after accepting the Terms of Service; otherwise, click **Create API key**. Accounts already using Google Cloud do not receive a project automatically and must first import one under **Dashboard** → **Projects** → **Import projects**.
+2. Enable billing: on the API keys page, click **Set up billing** in the project's **Billing Tier** column, select or add a billing account, and prepay at least US$5. See [Pricing](#pricing) for model prices. The free tier's daily request limit is far below the volume that live subtitles require and will be exhausted quickly without billing. Prepaid credit expires after 12 months and is non-refundable.
+3. Enter the key in the **Gemini** field of the **API key** tab.
 
-### 免費辨識 key
+### Free recognition key
 
-選用，僅適用於 Gemini Live。於 AI Studio 另建一個未啟用付費的專案，在該專案建立 key 後貼至「免費辨識」欄位。Gemini Live 辨識將改用此 key 且不收費，翻譯仍使用付費的 key。請注意，透過免費層專案傳送的音訊可能被 Google 用於改善其產品。
+Optional; applies to Gemini Live only. Create a second project in AI Studio without billing, create a key in that project, and enter it in the **Free recognition** field. Gemini Live recognition then uses this key at no charge, while translation continues to use the paid key. Note that Google may use audio sent through a free-tier project to improve its products.
 
 ### Claude key
 
-僅於翻譯選用 Claude 時需要。登入 [Claude Console](https://platform.claude.com/)，開啟 **API keys** → **Create key**，命名後立即複製，完整的 key 僅會顯示一次，再貼至「Claude」欄位。
+Required only when Claude is selected for translation. Sign in to the [Claude Console](https://platform.claude.com/), open **API keys** → **Create key**, name the key, and copy it immediately, as the full key is displayed only once. Then enter it in the **Claude** field.
 
-### OpenAI 相容 API
+### OpenAI-compatible API
 
-翻譯亦可使用任何提供 OpenAI 相容 API 的服務，包括雲端服務與 LM Studio 等本機程式。
+Translation can also use any service that provides an OpenAI-compatible API, including cloud services and local programs such as LM Studio.
 
-1. 於**翻譯**分頁的「翻譯」選擇「OpenAI 相容」，於「模型」選擇「其他…」，輸入該服務提供的模型名稱。
-2. 於該服務取得 API 網址與 key，並貼至 **API key** 分頁的「相容 API」與「相容 key」欄位。這兩個欄位僅於選擇「OpenAI 相容」後顯示。本機程式通常不需要 key，可留空。
+1. In the **Translation** tab, set **Translation** to **OpenAI-compatible**, select **Other…** under **Model**, and enter the model name provided by the service.
+2. Obtain the API URL and key from the service, and enter them in the **Compatible API** and **Compatible key** fields of the **API key** tab. These fields appear only after **OpenAI-compatible** is selected. Local programs usually do not require a key, and the field may be left blank.
 
-| 服務 | API 網址 |
+| Service | API URL |
 |---|---|
 | OpenAI | `https://api.openai.com/v1` |
 | DeepSeek | `https://api.deepseek.com` |
 | OpenRouter | `https://openrouter.ai/api/v1` |
 | LM Studio | `http://localhost:1234/v1` |
 
-翻譯指示是針對 Gemini 與 Claude 調整，其他模型的翻譯品質可能不同。具推理功能的模型會先推理再輸出譯文，SimulSub 會要求關閉推理，但部分服務不支援，字幕將明顯延遲，建議選擇不具推理功能的模型。
+The translation instructions are tuned for Gemini and Claude, so translation quality may differ with other models. Reasoning models reason before producing a translation; SimulSub requests that reasoning be disabled, but some services do not support this, which causes noticeable subtitle delays. Models without reasoning are recommended.
 
-## 費用
+## Pricing
 
-費用由各服務依用量向使用者的帳戶收取。下列為 2026 年 12 月的官方價格，單位為每百萬 token 的美元；最新價格以 [Gemini](https://aistudio.google.com/docs/pricing) 與 [Claude](https://platform.claude.com/docs/en/about-claude/pricing) 官方頁面為準。
+Usage is billed by each service directly to the user's account. The following are official prices as of December 2026, in US dollars per million tokens. For current prices, refer to the official [Gemini](https://aistudio.google.com/docs/pricing) and [Claude](https://platform.claude.com/docs/en/about-claude/pricing) pricing pages.
 
-**辨識**
+**Recognition**
 
-| 模型 | 輸入 | 輸出 |
+| Model | Input | Output |
 |---|---|---|
 | `gemini-transcribe-live-1` | 2.50 | 15.00 |
-| `whisper-large-v3-turbo` | 免費 | 免費 |
-| Apple 語音辨識 | 免費 | 免費 |
+| `whisper-large-v3-turbo` | Free | Free |
+| Apple Speech | Free | Free |
 
-**翻譯**
+**Translation**
 
-| 模型 | 輸入 | 輸出 |
+| Model | Input | Output |
 |---|---|---|
 | `gemini-3.5-flash-lite` | 0.30 | 2.50 |
 | `gemini-2.5-flash-lite` | 0.10 | 0.40 |
@@ -168,216 +151,225 @@ python translator.py
 | `claude-haiku-5-5` | 0.10 | 0.50 |
 | `claude-haiku-4-5` | 1.00 | 5.00 |
 | `claude-sonnet-5-5` | 2.00 | 10.00 |
-| 本機模型，見[本機模式](#本機模式) | 免費 | 免費 |
-| [OpenAI 相容 API](#openai-相容-api) | 依各服務而定 | 依各服務而定 |
+| Local models, see [Local mode](#local-mode) | Free | Free |
+| [OpenAI-compatible API](#openai-compatible-api) | Varies by service | Varies by service |
 
-## 本機模式
+## Local mode
 
-僅限完整版。辨識與翻譯皆於本機執行，無需 API key 且不收費，但需要大量記憶體。
+Available in the Full edition only. Both recognition and translation run locally, with no API key or usage charges, but a large amount of memory is required.
 
-1. 安裝 [Ollama](https://ollama.com/download)，並保持其執行。
-2. 於終端機下載翻譯模型，例如 `ollama pull qwen3.5:27b`。
-3. 於設定視窗的**翻譯**分頁，「語音辨識」選擇「本機（Whisper）」，「翻譯」選擇「本機（Ollama）」，「模型」選擇已下載的模型。
+1. Install [Ollama](https://ollama.com/download) and keep it running.
+2. Download a translation model in Terminal, for example `ollama pull qwen3.5:27b`.
+3. In the **Translation** tab of the setup window, set **Speech recognition** to **Local (Whisper)** and **Translation** to **Local (Ollama)**, then select the downloaded model under **Model**.
 
-首次使用 Whisper 時，SimulSub 會下載約 1.5 GB 的模型。每次開始後的第一句需等待模型載入，速度較慢。
+On first use of Whisper, SimulSub downloads a model of approximately 1.5 GB. The first sentence of each session is delayed while the models load.
 
-**通用模型請使用 Qwen3.5 27B 或同等以上**，較小的通用模型翻譯品質不穩定。亦可使用針對特定語言特化訓練的小型模型。請依電腦的記憶體容量選擇。
+**For general-purpose models, Qwen3.5 27B or an equivalent or more capable model is recommended**; smaller general-purpose models produce inconsistent translations. Smaller models specialized for particular languages may also be used.
 
-<details>
-<summary>依記憶體選擇模型</summary>
+## Using SimulSub
 
-| 記憶體 | 模型 | 下載大小 |
+### Setup window
+
+<img src="images/en/setup.png" width="743" alt="The General tab of the setup window">
+
+**General** tab
+
+- **Source language** and **Target language**: the language the speaker uses and the language the subtitles are translated into.
+- **Audio from**: capture all system audio, or only the audio of a specific app. When a single app is selected, notification sounds and music from other apps are not mistaken for speech.
+- **Scene**: saves the source and target languages, context, speaking style, recognition hints, multi-speaker mode, and glossary as a set. Name it with **New…** to switch everything at once from the menu. When a scene is selected and its fields are changed, clicking **Start** saves the changes back to that scene.
+- **Fill from Title…**: enter the title of a video or course, and the selected translation model suggests the context, speaking style, and recognition hints and fills in the fields. Fields the model cannot determine keep their current content. Each request makes one call to the translation model.
+- **Context**: recommended. Describing the subject of the content improves translation accuracy. It is sent with every translation request, so longer text costs more; one or two sentences is recommended.
+- **Speaking style** and **Recognition hints**: optional; leaving them blank has little effect on translation.
+
+| Field | Purpose | Example |
 |---|---|---|
-| 32 GB | `qwen3.5:27b`、`qwen3.8:27b` | 17–18 GB |
-| 32–48 GB | `qwen3.5:35b-a3b`，速度較快，每個 token 僅啟用約 3B 參數 | 22 GB |
-| 64 GB | `qwen4:35b-a3b` | 36 GB |
-| 128 GB | `qwen3.5:122b-a10b` | 81 GB |
+| Context | The subject of the content, written in the target language | A Japanese news program reporting on a cold wave in Hokkaido |
+| Speaking style | The speaker's tone and speech habits, written in the target language | A news anchor using formal language |
+| Recognition hints | Names, places, and terms likely to appear, written in the source language and separated by `、` | 北海道、旭川、陸別町 |
 
-</details>
+- **Multi-speaker**: for content where several people take turns speaking, such as collaboration streams and panel discussions. When checked, the subtitles keep at least the 2 previous lines, the wait for an unfinished sentence is shortened from 6 seconds to 1.5 seconds, 5 previous lines are sent with each translation, and the translation model is told to switch tone with each speaker. Sending more previous lines slightly increases the cost of each translation.
+- **Appearance**: the setup window follows the system's light or dark appearance by default, or can always use **Light** or **Dark**.
+- **Language**: the language of the setup window, menus, and messages. It follows the system language by default and can be set to 繁體中文, English, or 日本語.
 
-## 使用方式
+**Translation** tab
 
-### 設定視窗
+<img src="images/en/translate.png" width="743" alt="The Translation tab of the setup window">
 
-<img src="images/setup.png" width="481" alt="設定視窗的一般分頁">
+- **Speech recognition**, **Translation**, and **Model**: the services and model to use. See [API keys](#api-keys) for the keys each combination requires and [Pricing](#pricing) for prices.
+- **Context: Automatically add the current topic**: when enabled, SimulSub periodically summarizes recent subtitles into one sentence and appends it to the Context from the **General** tab, so translations keep up with changes in topic. **Update every** can be set to every 3, 5, or 10 minutes; an update is skipped when too few subtitles have appeared. Each update makes one additional call to the translation model.
+- **Glossary**: see [Glossary](#glossary).
 
-**一般**分頁
+**Subtitles** tab
 
-- **來源語言**、**目標語言**：說話者使用的語言，以及字幕要翻譯成的語言。
-- **收音**：選擇「所有系統聲音」，或僅擷取指定 app 的聲音。僅擷取單一 app 時，其他 app 的通知音與音樂不會被誤當成語音。
-- **場景**：將來源語言、目標語言、內容背景、語氣描述、辨識提示、多人模式與詞彙表存為一組，按「新增…」命名後，即可從選單一次切換。選擇場景並修改欄位後按「開始」，變更會存回該場景。
-- **依標題填寫…**：輸入影片或課程的標題，由目前所選的翻譯模型建議內容背景、語氣描述與辨識提示並填入欄位，模型無法判斷的欄位維持原本的內容。每次填寫會呼叫一次翻譯模型。
-- **多人模式**：適用於連動直播、座談等多人輪流說話的內容。勾選後，字幕至少保留前 2 句，等待未說完句子的時間由 6 秒縮短為 1.5 秒，翻譯時送出的前文增為 5 句，並提醒翻譯模型依各句說話者切換口吻。前文增加會使每次翻譯的費用略為提高。
-- **內容背景**：建議填寫，說明內容的主題可提升翻譯準確度。內容背景會隨每一次翻譯送出，內容越長費用越高，建議以一兩句說明。
-- **語氣描述**、**辨識提示**：選填，未填寫對翻譯影響不大。
+<img src="images/en/subtitle.png" width="743" alt="The Subtitles tab of the setup window">
 
-| 欄位 | 用途 | 範例 |
-|---|---|---|
-| 內容背景 | 內容的主題，以目標語言填寫 | 日本新聞節目，報導北海道的寒流 |
-| 語氣描述 | 說話者的語氣與說話習慣，以目標語言填寫 | 新聞主播，用語正式 |
-| 辨識提示 | 可能出現的人名、地名與專有名詞，以來源語言填寫並以 `、` 分隔 | 北海道、旭川、陸別町 |
+- **Live display: Translate partial results**: translates the recognized portion before the speaker finishes the sentence, updating the translation as speech continues. When disabled, the source text still appears in real time, but the translation appears only after the sentence ends, reducing translation costs several times over.
+- **Source text: Show**: whether to show the source text above the translation.
+- **Previous line**: when the next sentence starts, the previous one moves up and stays in a dimmer color, so it can still be read when the speaker talks quickly. Choose **Off** to show only one sentence at a time, or keep 1 to 3 lines.
+- **Text size**: choose the subtitle font size from the list, or adjust it directly on the subtitle window with `Cmd++` / `Cmd+-`.
+- **Font**: the typeface of the subtitles. Only Chinese and Japanese fonts installed on the Mac are listed, such as rounded, handwritten, and Kai styles.
+- **Background**: the default, **Text backing**, places a rounded colored backing behind the text; the menu on the right selects the color: black by default, or dark gray, dark blue, dark green, dark red, or dark purple. **Outline** uses no backing and sets off white text with a black outline, as in ordinary video subtitles, covering the least of the screen. With either option, empty areas do not obscure the screen.
+- **Auto-hide**: fades out the subtitles when no new subtitles appear for the specified number of seconds.
+- **Lock**: when checked, clicks on the subtitles pass through to the screen behind them. While locked, the subtitles cannot be dragged; the lock can be released from the [menu bar](#menu-bar).
+- **Recording**: when **Hide subtitles in screen recordings and screenshots** is checked, the subtitles do not appear in screen recordings or screenshots, while remaining visible on screen.
 
-- **外觀**：設定視窗預設跟隨系統的淺色或深色外觀，亦可固定使用「淺色」或「深色」。
-- **介面語言**：設定視窗、選單與訊息的顯示語言。預設跟隨系統語言，亦可選擇繁體中文、English 或日本語。
+### Subtitle window
 
-**翻譯**分頁
+Drag the subtitles to reposition them; the position, size, and font size are restored on the next launch. Errors such as translation failures or lost recognition connections are displayed in orange below the subtitles.
 
-<img src="images/translate.png" width="481" alt="設定視窗的翻譯分頁">
-
-- **語音辨識**、**翻譯**、**模型**：選擇使用的服務與模型。各組合所需的 key 見[申請 API key](#申請-api-key)，價格見[費用](#費用)。
-- **前文句數**：翻譯每一句時，一併送出前幾句的原文與譯文作為參考，預設為 3 句。句數越多，人名與用語越能前後一致，但每次翻譯的費用也越高。
-- **內容背景：自動補上目前的話題**：開啟後，SimulSub 會定期將最近的字幕摘要成一句話，接在**一般**分頁的內容背景之後，使翻譯跟上話題的變化。「更新間隔」可選擇每 3、5 或 10 分鐘；期間字幕過少時略過該次更新。每次更新會額外呼叫一次翻譯模型。
-- **詞彙表**：見[詞彙表](#詞彙表)。
-
-**字幕**分頁
-
-<img src="images/subtitle.png" width="481" alt="設定視窗的字幕分頁">
-
-- **即時顯示：翻譯部分結果**：說話者尚未說完時，即先翻譯已辨識的部分，譯文隨之更新。關閉後，原文仍即時顯示，但譯文須待整句說完才出現，翻譯費用可減少數倍。
-- **原文：顯示**：是否於譯文上方顯示原文。
-- **上一句：顯示**：下一句開始顯示時，上一句會移至上方並以較淡的顏色保留，說話速度快時也來得及閱讀。右側選單可選擇保留 1 至 3 句。取消勾選則一次只顯示一句。
-- **字級**、**視窗寬度**：字幕的大小與寬度。字級亦可於字幕視窗中以快捷鍵調整。
-- **字型**：字幕使用的字型，僅列出本機已安裝的中日文字型，例如圓體、翩翩體與楷體。
-- **背景**：預設為「文字底色」，文字下方有圓角底色，右側選單可選擇底色，預設為黑色，另有深灰、深藍、深綠、深紅與深紫。「描邊」則不使用底色，以黑色描邊襯托白字，與一般影片字幕相同，遮擋畫面最少。兩種方式在無文字處皆不會遮擋畫面。
-- **自動隱藏**：在指定秒數內沒有新字幕時，將字幕淡出。
-- **鎖定**：勾選後，點擊字幕會直接點到後方的畫面。鎖定期間無法拖曳字幕，可於[選單列](#選單列)取消。
-- **錄影**：勾選「螢幕錄影與截圖時隱藏字幕」後，螢幕錄影與截圖不會拍到字幕，字幕仍照常顯示於螢幕上。
-
-### 字幕視窗
-
-拖曳字幕即可移動位置，位置、大小與字級會於下次開啟時自動還原。翻譯失敗、辨識連線中斷等錯誤會以橘色顯示於字幕下方。
-
-| 快捷鍵 | 功能 |
+| Shortcut | Action |
 |---|---|
-| `Cmd++` / `Cmd+-` | 放大、縮小字級 |
+| `Cmd++` / `Cmd+-` | Increase / decrease font size |
 
-### 選單列
+### Menu bar
 
-SimulSub 執行時，螢幕上方的選單列會顯示其圖示 <img src="images/menubar.png" height="18" alt="SimulSub 圖示">，點選後可使用：
-- 「翻譯螢幕文字…」：框選畫面上的文字並翻譯，見[螢幕文字翻譯](#螢幕文字翻譯)
-- 「翻譯聊天室…」：持續翻譯直播聊天室的新留言，見[聊天室翻譯](#聊天室翻譯)
-- 本場用量：顯示這次啟動後的翻譯呼叫次數與預估費用，單價為 0 的服務僅顯示次數
-- 「暫停翻譯」：勾選後字幕只顯示原文，不送出翻譯請求，語音辨識照常進行。快捷鍵為 `Control+Option+P`
-- 「隱藏字幕視窗」：暫時隱藏字幕，再選一次即恢復。快捷鍵為 `Control+Option+H`
-- 「鎖定字幕視窗」：勾選後，點擊字幕會直接點到後方的畫面，例如影片的播放控制。鎖定期間無法拖曳字幕、使用右鍵選單與調整字級，取消勾選即可恢復。快捷鍵為 `Control+Option+L`
-- 「設定…」：修改設定，字幕會暫停並返回設定視窗
-- 「打開字幕紀錄」：開啟存放[字幕紀錄](#字幕紀錄)的資料夾
-- 「結束 SimulSub」：結束程式；亦可於字幕上按右鍵選擇此項
+While SimulSub is running, its icon <img src="images/menubar.png" height="18" alt="SimulSub icon"> appears in the menu bar at the top of the screen. Click it to access:
+- **Translate Text on Screen…**: select text on the screen and translate it; see [Screen text translation](#screen-text-translation)
+- **Translate Live Chat…**: keep translating new messages in a live chat; see [Live chat translation](#live-chat-translation)
+- Session usage: the number of translation calls since launch and the estimated cost. Only the number of calls is shown for services priced at 0
+- **Pause Translation**: when checked, the subtitles show only the source text and no translation requests are sent; speech recognition continues. Shortcut: `Control+Option+P`
+- **Hide Subtitle Window**: hide the subtitles temporarily; choose it again to show them. Shortcut: `Control+Option+H`
+- **Lock Subtitle Window**: when checked, clicks on the subtitles pass through to the screen behind them, such as a video's playback controls. While locked, the subtitles cannot be dragged, right-clicked, or resized; uncheck the item to restore these. Shortcut: `Control+Option+L`
+- **Settings…**: change settings; the subtitles stop and the setup window reopens
+- **Open Subtitle History**: open the folder containing saved [transcripts](#transcripts)
+- **Quit SimulSub**: quit the application; this option is also available by right-clicking the subtitles
 
-### 螢幕文字翻譯
+### Screen text translation
 
-字幕執行期間，可翻譯畫面上的文字，例如遊戲畫面、圖片或影片中的字卡。按 `Control+Option+T`，或於選單列選擇「翻譯螢幕文字…」，再拖曳框選要翻譯的範圍，按 `Esc` 可取消。SimulSub 會以 macOS 內建的文字辨識，依**來源語言**讀出範圍內的文字，再以目前的翻譯模型與詞彙表翻譯。結果顯示於浮動視窗，按「拷貝譯文」即可複製。
+While subtitles are running, text on the screen can also be translated, such as text in games, images, or on-screen captions in videos. Press `Control+Option+T`, or choose **Translate Text on Screen…** from the menu bar, then drag to select the area to translate; press `Esc` to cancel. SimulSub reads the text in the area using the text recognition built into macOS, according to the **Source language**, immediately opens a floating window showing the recognized text while translating, and fills in the translation when ready. You can edit the recognized text and click **Re-translate** (`Cmd+Return`), or press **Copy Translation** (`Cmd+C`) to copy the result.
 
-### 聊天室翻譯
+### Live chat translation
 
-字幕執行期間，可持續翻譯直播聊天室的留言。於選單列選擇「翻譯聊天室…」，再拖曳框選聊天室的範圍，按 `Esc` 可取消。SimulSub 每秒以 macOS 內建的文字辨識讀取範圍內的文字，將新留言以目前的翻譯模型、詞彙表與「內容背景」翻譯，連同留言者名稱顯示於聊天室旁的視窗；此視窗不會出現在螢幕錄影與截圖中。可辨識 YouTube 的「@名稱」與 Twitch 等平台的「名稱: 留言」格式。框選後請勿移動聊天室，再次選擇「翻譯聊天室…」即可停止。
+While subtitles are running, messages in a live chat can be translated continuously. Choose **Translate Live Chat…** from the menu bar, then drag to select the chat area; press `Esc` to cancel. Every second, SimulSub reads the text in the area using the text recognition built into macOS and translates new messages with the current translation model, glossary, and **Context**. The translations appear with the senders' names in a window next to the chat; this window does not appear in screen recordings or screenshots. Scrolling up to read older messages pauses auto-scroll until you scroll back to the bottom. Both the YouTube `@name` format and the `name: message` format used by Twitch and other platforms are recognized. Do not move the chat after selecting it. Choose **Translate Live Chat…** again to stop.
 
-### 詞彙表
+### Glossary
 
-詞彙表用於固定特定詞彙的譯法，例如人名、地名與專有名詞。每組語言可建立多份詞彙表，例如依直播內容或主題各建一份，翻譯時使用**翻譯**分頁「詞彙表」選單所選的那一份。
+The glossary fixes the translation of specific terms, such as names of people and places and other proper nouns. Multiple glossaries can be created for each language pair, for example one per type of stream or topic; translation uses the one selected in the **Glossary** menu of the **Translation** tab.
 
-- 「編輯…」：開啟目前所選的詞彙表，填入「原文」與「譯文」後按「儲存」。
-- 「新增…」：複製目前所選的詞彙表，建立一份新的詞彙表。
-- 自行建立的詞彙表可於編輯視窗右上角「改名…」或「刪除這份詞彙表…」，刪除的詞彙表會移至垃圾桶。「預設」詞彙表無法改名或刪除。
+- **Edit…**: open the selected glossary, enter the source term under **Source** and the translation under **Translation**, and click **Save**.
+- **New…**: create a new glossary as a copy of the selected one.
+- Glossaries created by the user can be renamed or deleted with **Rename…** and **Delete Glossary…** in the top-right corner of the editor; deleted glossaries are moved to the Trash. The **Default** glossary cannot be renamed or deleted.
 
-<img src="images/glossary.png" width="412" alt="詞彙表編輯視窗">
+<img src="images/en/glossary.png" width="412" alt="The glossary editor">
 
-SimulSub 會在翻譯前，先將原文中的詞彙直接替換為指定的譯文，因此詞彙表也可用於修正經常辨識錯誤的詞：將錯誤的辨識結果填於「原文」，正確的譯名填於「譯文」。
+Before translation, SimulSub replaces glossary terms in the source text directly with the specified translations. The glossary can therefore also correct terms that recognition frequently gets wrong: enter the incorrect recognition result under **Source** and the correct translation under **Translation**.
 
-| 原文 | 譯文 | 用途 |
+| Source | Translation | Purpose |
 |---|---|---|
-| ダイヤモンドダスト | 鑽石塵 | 統一專有名詞的譯法 |
-| りくべつちょう | 陸別町 | 修正被辨識成假名的地名 |
+| ダイヤモンドダスト | 鑽石塵 | Keep a term's translation consistent |
+| りくべつちょう | 陸別町 | Correct a place name recognized as kana |
 
-編輯視窗的「從紀錄建議…」會將同一組語言最近 100 句字幕交給目前所選的翻譯模型，找出適合加入詞彙表的人名與專有名詞，勾選後即可加入。每次建議會呼叫一次翻譯模型。
+**Suggest from History…** in the editor sends the 100 most recent subtitles for the same language pair to the selected translation model, which looks for names and proper nouns worth adding; check the suggestions to add them. Each suggestion request makes one call to the translation model.
 
-**翻譯**分頁「詞彙表」旁的「審查最近紀錄…」會將同一組語言最近 100 句字幕、目前的詞彙表與內容背景交給目前所選的翻譯模型，列出建議加入的詞彙、疑似誤譯或前後不一致之處，以及可補充至內容背景的摘要。勾選的詞彙可直接加入詞彙表，摘要可附加至內容背景。每次審查會呼叫一次翻譯模型。
+**Review Recent History…** next to **Glossary** in the **Translation** tab sends the 100 most recent subtitles for the same language pair, the current glossary, and the context to the selected translation model. It lists terms worth adding, likely mistranslations or inconsistencies, and a summary that can be added to the context. Checked terms can be added to the glossary, and the summary can be appended to the context. Each review makes one call to the translation model.
 
-### 字幕紀錄
+### Transcripts
 
-每次使用的定稿原文與譯文會儲存為一個文字檔，並同時儲存一份同名的 SRT 字幕檔，存放於「文件」中的 `SimulSub 字幕紀錄` 資料夾，結束時會於文字檔末端附加本場的呼叫次數與預估費用。SRT 檔為譯文在上、原文在下的雙語字幕，時間從按下「開始」時起算；搭配同時開始錄製的影片，即可於播放器載入字幕。超過 14 天的紀錄會自動刪除，如需保留請移至其他位置。
+The finalized source text and translation of each session are saved as a text file, together with an SRT subtitle file of the same name, in `~/Documents/SimulSub 字幕紀錄/`. On quit, the number of calls and the estimated cost for the session are appended to the end of the text file. The SRT file contains bilingual subtitles with the translation above the source text, timed from when **Start** is clicked; it can be loaded in a media player alongside a recording started at the same time. Files older than 14 days are deleted automatically; move any files to be kept to another location.
 
-## 更新
+## Updates
 
-有新版本時，設定視窗左下角會顯示「有新版」。點選後按「更新」，SimulSub 會下載相同版本、取代原本的程式並重新開啟，原有的 key 與設定皆會保留。
+When a new version is available, **Version x.y.z is available** appears in the bottom-left corner of the setup window. Click it and then **Update**; SimulSub downloads the same edition, replaces itself, and reopens. Existing keys and settings are preserved.
 
-0.1.1 以前的版本沒有此功能，請重新執行[安裝指令](#以指令安裝)，或至 [Releases](../../releases/latest) 下載相同版本，解壓縮後取代「應用程式」中的 SimulSub。無法自動更新時，例如 SimulSub 不在可寫入的資料夾中，點選「有新版」會改為開啟下載頁面。
+Versions 0.1.1 and earlier do not include this feature; run the [install command](#install-with-a-command) again, or download the same edition from [Releases](../../releases/latest), unzip it, and replace SimulSub in the **Applications** folder. When an automatic update is not possible, for example when SimulSub is not in a writable folder, clicking the notice opens the download page instead.
 
-## 常見問題
+## Troubleshooting
 
-### 按「開始」後沒有出現字幕
+### No subtitles appear after clicking Start
 
-- 確認影片或音訊正在播放，且「收音」選擇的是播放聲音的 app。
-- 確認「來源語言」與說話者使用的語言一致。
-- 若首次執行時拒絕了權限，請至「系統設定」→「隱私權與安全性」→「螢幕與系統錄音」允許 SimulSub，再重新開啟程式。
-- 本機模式下，首次使用須等待 Whisper 模型下載與載入，字幕視窗會顯示目前狀態。
+- Make sure the video or audio is playing and that **Audio from** is set to the app playing the audio.
+- Make sure **Source language** matches the language the speaker is using.
+- If permission was denied on first launch, allow SimulSub under **System Settings** → **Privacy & Security** → **Screen & System Audio Recording**, then relaunch the application.
+- In Local mode, the Whisper model must download and load on first use; the subtitle window displays the current status.
 
-### 字幕下方出現橘色訊息
+### An orange message appears below the subtitles
 
-| 訊息 | 處理方式 |
+| Message | Action |
 |---|---|
-| 翻譯失敗：API key 無效 | 至 **API key** 分頁確認 key 完整，且沒有多餘的空白 |
-| 翻譯失敗：API key 沒有使用權限 | Gemini 須先啟用付費，見 [Gemini key](#gemini-key) |
-| 翻譯失敗：超過 API 用量上限，或請求太頻繁 | 未啟用付費時，很快就會達到免費層上限，請啟用付費 |
-| 翻譯失敗：網路連線失敗 | 確認網路連線 |
-| 辨識連線中斷，重新連線中… | SimulSub 會自動重新連線，無需處理 |
-| 辨識連線中斷，請重新開啟 SimulSub | 自動重新連線失敗，請結束後重新開啟 SimulSub |
+| Translation failed: Invalid API key | Check in the **API key** tab that the key is complete and has no extra spaces |
+| Translation failed: The API key doesn't have access | Gemini requires billing to be enabled; see [Gemini key](#gemini-key) |
+| Translation failed: API usage limit exceeded, or too many requests | Without billing, the free-tier limit is reached quickly; enable billing |
+| Translation failed: Network connection failed | Check the network connection |
+| Recognition disconnected. Please reopen SimulSub. | Automatic reconnection failed; quit and relaunch SimulSub |
 
-### 人名或專有名詞翻譯錯誤
+### Names or terms are translated incorrectly
 
-- 於**內容背景**說明內容主題。
-- 以[詞彙表](#詞彙表)固定譯法，或修正經常辨識錯誤的詞。
+- Describe the subject of the content in **Context**.
+- Use the [glossary](#glossary) to fix translations or to correct terms that recognition frequently gets wrong.
 
-### 如何降低費用
+### Reducing costs
 
-- **使用本機模式**：完整版可於本機完成辨識與翻譯，完全不產生 API 費用。代價是需要大量記憶體，且翻譯品質取決於所選的模型，見[本機模式](#本機模式)。
-- **使用免費辨識 key**：辨識改用未啟用付費的專案，不再產生辨識費用，翻譯仍照常計費。代價是透過免費層傳送的音訊可能被 Google 用於改善其產品，設定方式見[免費辨識 key](#免費辨識-key)。
-- **關閉「翻譯部分結果」**：於**字幕**分頁關閉後，翻譯費用可減少數倍。代價是譯文須待整句說完才出現。
-- **減少「前文句數」**：於**翻譯**分頁調低後，每次翻譯送出的內容較少。代價是人名與用語較難前後一致。
-- **選擇價格較低的翻譯模型**：各模型價格見[費用](#費用)。代價是翻譯品質可能下降。
+- **Use Local mode:** the Full edition runs recognition and translation entirely locally, with no API charges. However, it requires a large amount of memory, and translation quality depends on the selected model. See [Local mode](#local-mode).
+- **Use a free recognition key:** recognition runs on a project without billing and incurs no charges, while translation is billed as usual. However, audio sent through a free-tier project may be used by Google to improve its products. See [Free recognition key](#free-recognition-key) for setup.
+- **Disable Translate partial results:** disabling it in the **Subtitles** tab reduces translation costs several times over. However, translations appear only after each sentence ends.
+- **Choose a lower-priced translation model:** see [Pricing](#pricing) for model prices. However, translation quality may decrease.
 
-## 隱私與資料
+## Data and privacy
 
-SimulSub 不進行使用統計，亦不會傳送任何資料給開發者。
+SimulSub does not collect analytics and sends no data to the developer.
 
-### 傳送至外部的資料
+### Data sent outside the computer
 
-僅在使用對應功能時才會連線，資料皆由本機直接傳送至使用者於該服務的帳號，不經過其他伺服器：
+Connections are made only when the corresponding feature is used, directly from the computer to the user's own account with that service, without passing through any other server:
 
-- **語音辨識**：使用 Gemini Live 時，系統音訊與「辨識提示」會傳送至 Google。
-- **翻譯**：辨識出的原文、前幾句的原文與譯文、「內容背景」與「語氣描述」會傳送至所選的翻譯服務。開啟自動背景時，近期的字幕與詞彙表的譯文亦會定期傳送，用於產生目前的話題。
-- **螢幕文字翻譯**：框選範圍內辨識出的文字會傳送至所選的翻譯服務；截圖本身僅於本機辨識，不會傳送。
-- **從紀錄建議詞彙**：最近的字幕與現有詞彙表會傳送至所選的翻譯服務。
-- **審查最近紀錄**：最近的字幕、現有詞彙表與內容背景會傳送至所選的翻譯服務。
-- **依標題填寫**：輸入的標題會傳送至所選的翻譯服務。
-- **檢查更新**：開啟設定視窗時，會向 GitHub 查詢最新版本號；按「更新」時亦從 GitHub 下載新版本。
-- **下載模型**：完整版首次使用 Whisper 時，會從 Hugging Face 下載模型。
-- **本機模式**：辨識與翻譯皆於本機完成，不會傳送至外部。
-- **Apple 語音辨識**：音訊於本機辨識，不會傳送至外部。
+- **Speech recognition:** with Gemini Live, system audio and the **Recognition hints** words are sent to Google.
+- **Translation:** the recognized text, the preceding lines with their translations, and the **Context** and **Speaking style** fields are sent to the selected translation service. With automatic context enabled, recent subtitles and the glossary translations are also sent periodically to generate the current topic.
+- **Screen text translation:** the text recognized in the selected area is sent to the selected translation service. The screenshot itself is processed only on the computer and is not sent.
+- **Glossary suggestions:** recent subtitles and the current glossary are sent to the selected translation service.
+- **Review Recent History:** recent subtitles, the current glossary, and the context are sent to the selected translation service.
+- **Fill from Title:** the entered title is sent to the selected translation service.
+- **Update check:** opening the setup window retrieves the latest version number from GitHub; clicking **Update** downloads the new version from GitHub.
+- **Model download:** the first time Whisper is used in the Full edition, the model is downloaded from Hugging Face.
+- **Local mode:** recognition and translation take place entirely on the computer, and nothing is sent out.
+- **Apple Speech:** audio is recognized on the computer and is not sent out.
 
-### 儲存於本機的資料
+### Data stored on the computer
 
-- **key、設定、詞彙表與 log**：存放於 `~/Library/Application Support/SimulSub/` 資料夾，key 僅目前登入的帳號可讀取。
-- **字幕紀錄**：存放於「文件」中的 `SimulSub 字幕紀錄` 資料夾。
-- **Whisper 模型**：完整版下載的模型存放於 `~/.cache/huggingface/hub/` 資料夾。
+- **Keys, settings, glossaries, and logs:** stored in the `~/Library/Application Support/SimulSub/` folder. Keys are readable only by the current user account.
+- **Transcripts:** stored in the `SimulSub 字幕紀錄` folder in **Documents**.
+- **Whisper model:** the model downloaded by the Full edition is stored in the `~/.cache/huggingface/hub/` folder.
 
-## 解除安裝
+## Run from source
 
-1. 結束 SimulSub，並將其從「應用程式」中刪除。
-2. 若要一併清除 key 與設定，請於 Finder 選擇「前往」→「前往檔案夾⋯」，貼上 `~/Library/Application Support/SimulSub` 並刪除該資料夾。
-3. 若不需保留字幕紀錄，請刪除「文件」中的 `SimulSub 字幕紀錄` 資料夾。
-4. 使用過完整版的本機模式時，可以相同方式前往 `~/.cache/huggingface/hub`，刪除名稱含有 `whisper` 的資料夾，釋放約 1.5 GB 空間。
+Requires macOS 14 or later, Apple Silicon, and Python 3.13.
 
-## 問題回報
+```bash
+git clone https://github.com/CHC108/SimulSub-app.git
+cd SimulSub-app
+pip install -r requirements.txt
+python translator.py
+```
 
-問題與建議請至 [Issues](../../issues) 回報，並說明當時播放的內容、使用的設定與發生的狀況，附上字幕截圖更佳。
+The same setup window as the app opens. Keys, settings, glossaries, and logs are stored in the project folder instead of `~/Library/Application Support/SimulSub/`. The first time **Start** is clicked, macOS asks for **Screen & System Audio Recording** permission; allow it for the terminal used to run Python, then run SimulSub again.
 
-## 使用條款
+To run the tests, install pytest with `pip install -r requirements-dev.txt`, then run `pytest`. Building the app is described at the top of `SimulSub.spec`.
 
-- SimulSub 為免費軟體。
-- 本軟體依現狀提供，不附任何保證。
-- 使用 Gemini、Claude 等第三方服務時，須遵守各服務的使用條款。
+### Development settings
 
-## 授權
+The following settings have no interface; add them directly to `config.json` in the project folder:
 
-SimulSub 以 [GPL-3.0](LICENSE) 授權釋出。
+- `record_audio`: when `true`, saves the input audio as `rec_<time>.wav` in the same folder as that session's log. Only the 10 most recent recordings are kept.
+- `replay_audio`: a file recorded with `record_audio`. It is played back in real time in place of live audio, so the same content can be re-run with a different model or prompt. Remove the setting to return to live audio.
+
+When the project folder contains `system_prompt.txt`, it replaces the built-in translation prompt. The placeholders `{src}`, `{tgt}`, `{spoken}`, `{bg_note}`, and `{tone_note}` are available.
+
+## Uninstall
+
+1. Quit SimulSub and delete it from the **Applications** folder.
+2. To also remove keys and settings, choose **Go** → **Go to Folder…** in Finder, enter `~/Library/Application Support/SimulSub`, and delete that folder.
+3. If the transcripts are no longer needed, delete the `SimulSub 字幕紀錄` folder in **Documents**.
+4. If Local mode in the Full edition has been used, go to `~/.cache/huggingface/hub` the same way and delete the folders whose names contain `whisper` to free about 1.5 GB.
+
+## Feedback
+
+Please report bugs and suggestions in [Issues](../../issues). Include the content being played, the settings in use, and a description of the problem; a screenshot of the subtitles is helpful.
+
+## Terms of use
+
+- SimulSub is free to use.
+- It is provided "as is", without warranty of any kind.
+- Use of third-party services such as Gemini and Claude is subject to their respective terms.
+
+## License
+
+SimulSub is released under the [GPL-3.0](LICENSE) license.

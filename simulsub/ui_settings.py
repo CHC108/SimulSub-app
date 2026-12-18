@@ -137,7 +137,7 @@ def _settings_window():
 
     label(main, t("多人模式："), 11, top=11)
     multi_var = tk.BooleanVar(value=cfg.get("multi_speaker", False))
-    ttk.Checkbutton(main, text=t("對話留多句、縮短接話合併"), variable=multi_var).grid(
+    ttk.Checkbutton(main, text=t("適用多人交替說話"), variable=multi_var).grid(
         row=11, column=1, sticky="w", pady=(10, 0))
 
     ttk.Separator(main).grid(row=12, column=0, columnspan=2, sticky="we", pady=14)
@@ -171,7 +171,8 @@ def _settings_window():
         "llm_model": cfg.get("llm_model") or _default_model(cfg.get("llm_backend") or config.DEFAULT_BACKEND),
         "partial_translate": cfg.get("partial_translate", config.PARTIAL_TRANSLATE),
         "subtitle_fade": cfg.get("subtitle_fade", True),
-        "subtitle_history_lines": min(3, max(1, int(cfg.get("subtitle_history_lines", 1)))),
+        "subtitle_history_lines": (0 if not cfg.get("subtitle_show_prev", True)
+                                   else min(3, max(0, int(cfg.get("subtitle_history_lines", 1))))),
         "subtitle_fade_seconds": cfg.get("subtitle_fade_seconds", SubtitleWindow.IDLE_SECONDS),
         "subtitle_bg": "outline" if cfg.get("subtitle_bg") == "outline" else "transparent",   # 舊的「不透明」已拿掉
         "subtitle_bg_color": cfg.get("subtitle_bg_color", "#000000"),
@@ -182,7 +183,6 @@ def _settings_window():
         "subtitle_locked": cfg.get("subtitle_locked", False),
         "subtitle_hide_capture": cfg.get("subtitle_hide_capture", False),
         "glossary": cfg.get("glossary", {}),
-        "history_size": cfg.get("history_size", config.HISTORY_SIZE),
         "auto_context": cfg.get("auto_context", config.AUTO_CONTEXT),
         "auto_context_minutes": cfg.get("auto_context_minutes", config.AUTO_CONTEXT_MINUTES),
     }
@@ -195,7 +195,6 @@ def _settings_window():
     bg_var = tk.StringVar(value=adv_initial["subtitle_bg"])
     color_var = tk.StringVar(value=adv_initial["subtitle_bg_color"])
     source_var = tk.BooleanVar(value=adv_initial["subtitle_show_source"])
-    prev_var = tk.BooleanVar(value=adv_initial["subtitle_show_prev"])
     font_var = tk.StringVar(value=adv_initial["subtitle_font"])
     lock_var = tk.BooleanVar(value=adv_initial["subtitle_locked"])
     capture_var = tk.BooleanVar(value=adv_initial["subtitle_hide_capture"])
@@ -248,16 +247,6 @@ def _settings_window():
         # 原生選單還在追蹤滑鼠時開對話框會被吞掉，等選單收起再開
         root.after(50, ask_model)
     model_var.trace_add("write", on_model_change)
-
-    label(adv, t("前文句數："), 3, top=11)
-    history_row = ttk.Frame(adv)
-    history_row.grid(row=3, column=1, sticky="w", pady=(8, 0))
-    history_entry = ttk.Entry(history_row, width=4, validate="key",
-                              validatecommand=(root.register(str.isdigit), "%S"))
-    history_entry.insert(0, str(adv_initial["history_size"]))
-    history_entry.pack(side="left")
-    _hint(history_row, t("（預設 {n}）").format(n=config.HISTORY_SIZE)).pack(
-        side="left", padx=(8, 0))
 
     ttk.Separator(adv).grid(row=4, column=0, columnspan=2, sticky="we", pady=14)
     label(adv, t("內容背景："), 5, top=1)
@@ -546,31 +535,21 @@ def _settings_window():
     tabs.add(sub, text=t("字幕"))
     label(sub, t("即時顯示："), 0, top=1)
     ttk.Checkbutton(sub, text=t("翻譯部分結果"), variable=partial_var).grid(row=0, column=1, sticky="w")
-    _hint(sub, t("句子還沒說完就先翻譯，翻譯費用會增加數倍")).grid(row=1, column=1, sticky="w", pady=(2, 0))
 
     # 字級存的是譯文大小，原文跟著小 7 級（預設 22／15）；字幕視窗裡按 ⌘＋／⌘－ 也會改這兩個值
-    zh_initial = cfg.get("zh_size", 22)
-    size_choices = [("18", t("小")), ("22", t("中")), ("28", t("大")), ("34", t("特大"))]
-    if str(zh_initial) not in dict(size_choices):
-        size_choices.append((str(zh_initial), t("自訂")))
+    zh_initial = int(cfg.get("zh_size", 22))
+    sizes = sorted({16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 40, 44, 48, zh_initial})
+    size_choices = [(str(n), str(n)) for n in sizes]
     size_var = tk.StringVar(value=str(zh_initial))
     label(sub, t("原文："), 2, top=13)
     ttk.Checkbutton(sub, text=t("顯示"), variable=source_var).grid(row=2, column=1, sticky="w", pady=(10, 0))
     label(sub, t("上一句："), 3, top=13)
-    prev_row = ttk.Frame(sub)
-    prev_row.grid(row=3, column=1, sticky="w", pady=(10, 0))
-    ttk.Checkbutton(prev_row, text=t("顯示"), variable=prev_var).pack(side="left")
-    # 多人對話時多留幾句，才看得出誰在回誰
+    # 0 句＝不顯示；多人對話時可留 2~3 句才看得出誰在回誰
     lines_var = tk.StringVar(value=str(adv_initial["subtitle_history_lines"]))
-    lines_popup = _popup(prev_row, [(str(n), t("{n} 句").format(n=n)) for n in (1, 2, 3)], lines_var, width=5)
-    lines_popup.pack(side="left", padx=(8, 0))
-    def sync_lines(*_):
-        lines_popup.state(["!disabled"] if (prev_var.get() or multi_var.get()) else ["disabled"])
-    prev_var.trace_add("write", sync_lines)
-    multi_var.trace_add("write", sync_lines)
-    sync_lines()
+    lines_choices = [("0", t("不顯示"))] + [(str(n), t("{n} 句").format(n=n)) for n in (1, 2, 3)]
+    _popup(sub, lines_choices, lines_var, width=6).grid(row=3, column=1, sticky="w", pady=(10, 0))
     label(sub, t("字級："), 4, top=13)
-    _popup(sub, size_choices, size_var).grid(row=4, column=1, sticky="w", pady=(10, 0))
+    _popup(sub, size_choices, size_var, width=6).grid(row=4, column=1, sticky="w", pady=(10, 0))
     # 只列這台 Mac 有裝的；中日文都要有字形，所以挑 CJK 字型
     installed = set(font.families())
     font_choices = [("Helvetica", t("預設"))] + [(f, f) for f in SUBTITLE_FONTS if f in installed]
@@ -594,12 +573,6 @@ def _settings_window():
     if bg_var.get() == "outline":
         color_btn.state(["disabled"])
     width_initial = cfg.get("width", 900)
-    width_choices = [("700", t("窄")), ("900", t("中")), ("1200", t("寬")), ("1600", t("特寬"))]
-    if str(width_initial) not in dict(width_choices):
-        width_choices.append((str(width_initial), t("自訂")))
-    width_var = tk.StringVar(value=str(width_initial))
-    label(sub, t("視窗寬度："), 8, top=13)
-    _popup(sub, width_choices, width_var).grid(row=8, column=1, sticky="w", pady=(10, 0))
     label(sub, t("自動隱藏："), 9, top=13)
     fade_row = ttk.Frame(sub)
     fade_row.grid(row=9, column=1, sticky="w", pady=(10, 0))
@@ -608,14 +581,13 @@ def _settings_window():
                            validatecommand=(root.register(str.isdigit), "%S"))
     fade_entry.insert(0, str(adv_initial["subtitle_fade_seconds"]))
     fade_entry.pack(side="left")
-    ttk.Label(fade_row, text=t("秒沒有新字幕就淡出（預設 {n}）").format(n=SubtitleWindow.IDLE_SECONDS)).pack(side="left", padx=(6, 0))
+    ttk.Label(fade_row, text=t("秒沒有新字幕就淡出")).pack(side="left", padx=(6, 0))
     fade_var.trace_add("write", lambda *_: fade_entry.state(["!disabled"] if fade_var.get() else ["disabled"]))
     if not fade_var.get():
         fade_entry.state(["disabled"])
     label(sub, t("鎖定："), 10, top=11)
     ttk.Checkbutton(sub, text=t("點擊穿過字幕，直接點到後方畫面"), variable=lock_var).grid(
         row=10, column=1, sticky="w", pady=(10, 0))
-    _hint(sub, t("鎖定時無法拖曳字幕，可從選單列解鎖")).grid(row=11, column=1, sticky="w", pady=(2, 0))
     label(sub, t("錄影："), 12, top=11)
     ttk.Checkbutton(sub, text=t("螢幕錄影與截圖時隱藏字幕"), variable=capture_var).grid(
         row=12, column=1, sticky="w", pady=(10, 0))
@@ -635,7 +607,7 @@ def _settings_window():
         if tabs.select() != str(sub):
             preview.withdraw()
             return
-        zh, w = int(size_var.get()), int(width_var.get())
+        zh, w = int(size_var.get()), width_initial
         outline = SubtitleWindow.OUTLINE if bg_var.get() == "outline" else 0
         preview_jp.config(outline=max(0, outline - 1))
         preview_zh.config(outline=outline)
@@ -658,7 +630,7 @@ def _settings_window():
         if not preview.winfo_viewable():    # 已顯示就不再 deiconify，免得每次都重新排視窗順序
             preview.deiconify()
 
-    for var in (size_var, bg_var, color_var, width_var, source_var, font_var):
+    for var in (size_var, bg_var, color_var, source_var, font_var):
         var.trace_add("write", lambda *_: root.after_idle(update_preview))
 
     # ── API key ──
@@ -719,22 +691,16 @@ def _settings_window():
                    "subtitle_bg_color": color_var.get(),
                    "ui_appearance": look_var.get(),
                    "subtitle_show_source": source_var.get(),
-                   "subtitle_show_prev": prev_var.get(),
+                   "subtitle_show_prev": int(lines_var.get()) > 0,
                    "subtitle_history_lines": int(lines_var.get()),
                    "subtitle_font": font_var.get(),
                    "subtitle_locked": lock_var.get(),
                    "subtitle_hide_capture": capture_var.get(),
                    "glossary": gloss_choice,
-                   "history_size": int(history_entry.get() or adv_initial["history_size"]),
                    "auto_context": auto_var.get(), "auto_context_minutes": _number(minutes_var.get())}
         size = int(size_var.get())
         if size != zh_initial:
             adv_now.update(zh_size=size, jp_size=size - 7)
-        width = int(width_var.get())
-        if width != width_initial:
-            adv_now["width"] = width
-            if "x" in cfg:      # 中心不動
-                adv_now["x"] = cfg["x"] + (width_initial - width) // 2
         save_config({"src_code": src_var.get(), "tgt_code": tgt_var.get(),
                      "audio_app": app_var.get(), "audio_app_name": app_names.get(app_var.get(), ""),
                      "last_context": result["context"],
